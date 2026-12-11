@@ -1,14 +1,29 @@
 # Product brief
 
+## Production modes and branding
+
+| Mode | Who sets up the item | What the person designing the engraving can change |
+| --- | --- | --- |
+| Personal | The user loads the item and sets its scale, allowed areas, exclusions, clearances, and optional machine settings. | Both the template and its artwork. The user can set up another item or revise its engraving area. |
+| Merchant | The merchant prepares a reusable preset for a product or variant with calibrated geometry, allowed areas, available finishes, and applicable workshop limits. | The customer starts with the preset and personalizes text, drawings, uploads, and placement within its limits. The merchant manages the shared preset separately. |
+
+Personal and Merchant describe who supplies the settings. Artwork and Template are inspector views within the editor. A proposed acceptance check is to open the same chainring in both modes. A personal user can rotate its engraving sector. A storefront customer can rotate their caption while the published sector stays fixed.
+
+Replace the prototype’s aperture icon with an original Engraving Studio logo for the production interface. The logo design is open. The PASS QUEST mark in the reference photograph belongs to the pictured item.
+
+Support a color choice for each caption in the artwork inspector. Preserve the choice when moving, rotating, curving, saving, or reopening the caption. In merchant mode, a preset can offer the finishes available for that product. Caption color is design intent. A workshop-specific mapping from color to a physical finish or laser operation remains an open export decision.
+
 ## Personal workflow
 
 An item template describes a particular item face, its physical scale, its reference image, and its permitted engraving areas. A design places editable artwork on that template. One template can support many designs.
 
 1. Load a front-facing photo or drawing of a flat item. Calibrate it using a known physical dimension. The chainring example uses the bolt circle. Allow an unscaled image to be used for drafting.
 2. Mark allowed areas with a rectangle, ellipse, polygon, or ring sector. Subtract holes and other exclusions. Allow a configurable edge clearance. Store the resulting geometry in millimetres.
-3. Type a caption, draw freehand, or import SVG artwork. Support moving, resizing, rotating, and precise numeric placement. For the chainring, place editable text along a circular arc with adjustable baseline radius and angle.
+3. Type a caption, draw freehand directly on the item, use a separate signature pad, or import SVG artwork. Start text on a straight horizontal baseline. Support diagonal lettering by rotation and an optional curved path with adjustable radius. Allow artwork to move independently of the template orientation.
 4. Highlight portions of the visible artwork that cross a boundary or overlap an exclusion. Account for glyph outlines, transformed paths, and stroke widths. Permit saving an invalid draft. Require physical scale and valid artwork placement for a production artwork export.
 5. Save and reopen the editable design. Export artwork and a printable placement sheet for the workshop.
+
+Put the Artwork / Template switch in the inspector. Template mode shows the reference face, calibration and area controls. Returning to Artwork restores the design. Provide a visual material preview for inspecting the proposed mark. Its shading is display-only and the production artwork uses the original geometry.
 
 ## Export contract
 
