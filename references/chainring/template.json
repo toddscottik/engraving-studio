@@ -1,0 +1,27 @@
+{
+  "name": "PASS QUEST 56T four-bolt AERO, pictured face",
+  "referenceImage": "reference.png",
+  "imageSizePx": [1600, 1600],
+  "calibration": {
+    "method": "bolt-circle",
+    "nominalDiameterMm": 110,
+    "holeCentersPx": {
+      "upperLeft": [638.2, 568.6],
+      "upperRight": [969.1, 573.7],
+      "lowerLeft": [630.2, 1041.6],
+      "lowerRight": [962.3, 1046.8]
+    },
+    "fittedCenterPx": [800.0, 807.9],
+    "estimatedMmPerPixel": 0.1904
+  },
+  "proposedArea": {
+    "shape": "ring-sector",
+    "center": "bolt-circle-center",
+    "innerRadiusMm": 70,
+    "outerRadiusMm": 100,
+    "clockwiseDegreesFromTwelve": { "start": -60, "end": 60 },
+    "exclusions": []
+  },
+  "initialTextBaselineRadiusMm": 85,
+  "verifiedAgainstPhysicalPart": false
+}
