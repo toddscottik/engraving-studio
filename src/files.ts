@@ -1,8 +1,8 @@
 import paper from 'paper'
 import { z } from 'zod'
-import { exampleSurface, frame, surfaceSchema, type Surface } from './surface.ts'
+import { exampleSurface, frame, surfaceSchema } from './surface.ts'
 import type { Design } from './store'
-import { fontNames, type Measured } from './geometry.ts'
+import { fontNames } from './geometry.ts'
 
 const coordinate = z.number()
 const point = z.object({ x: coordinate, y: coordinate })
@@ -106,14 +106,7 @@ function validatePath(data: string) {
 
 export { readArtwork } from './svg.ts'
 
-export function artworkSvg(measured: Measured[], surface: Surface = exampleSurface) {
-  if (!measured.length || measured.some(m => !m.valid)) throw Error('Invalid placement')
-  const { width: w, height: h, offset: {x,y}, scaled } = frame(surface)
-  if (!scaled || surface.boundary === null) throw Error('Set the photo scale and area before exporting')
-  const paths = measured.flatMap(m => m.paths.map(d => '<path d="' + d + '"/>'))
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + 'mm" height="' + h +
-    'mm" viewBox="' + [x, y, w, h].join(' ') + '">\n' + paths.join('\n') + '\n</svg>'
-}
+export { artworkSvg } from './output.ts'
 
 export function download(name: string, type: string, content: string) {
   const href = URL.createObjectURL(new Blob([content], { type }))

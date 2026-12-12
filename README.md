@@ -42,7 +42,15 @@ Select a drawing, signature or SVG. Drag its body to move it, a corner to resize
 
 The searchable font picker includes eight Latin and Cyrillic typefaces. Choose **On device** in a supporting browser and grant access to browse installed fonts, or use **Open file** for a TTF, OTF or WOFF file. Custom fonts stay in the browser. The project saves the used glyph outlines, metrics and a font identifier. After a reload, you can resize, bend and export the caption. To edit its wording, load that font again or select another one.
 
-Layer colors are kept in the editable project. The satin preview shades each layer in its chosen color. The SVG contains black paths in millimetres on a page matching the calibrated photo. For the sample, the bolt circle center is approximately (152.32, 153.82) mm from the page’s top left. Only the marked region and its exclusions are checked. Confirm the photo-derived dimensions and placement against the real item before workshop use.
+Layer colors are kept in the editable project. The satin preview shades each layer in its chosen color.
+
+## Export SVG
+
+Hover over **Export SVG** to check the overall artwork size, center offset and page dimensions. The offset measures the center of the combined visible bounds after rotation relative to the item origin. If export is disabled, the tooltip explains what to fix. Finish editing, calibrate the photo, mark a usable area and fit every layer inside it. A machine profile is optional.
+
+The downloaded SVG contains black filled paths for the checked artwork, including outlined lettering and expanded strokes. The photo, guides, preview effects and source files stay out of the SVG. The page matches the full calibrated photo. One SVG unit equals 1 mm. The file’s nonprinting `desc` gives the item origin measured from the page’s top left. X increases right and Y increases down. Two reference points use the photo center as the origin. Four use the fitted circle center.
+
+For the bundled chainring, the page is 304.64 × 304.64 mm and the origin is (152.32, 153.82416) mm from its top left. A mark centered at (12, −85) mm on the item therefore has a page center of (164.32, 68.82416) mm. When importing into workshop software, verify the artwork size and position independently. An importer that crops the page or recenters the artwork can preserve size while losing placement. Confirm photo-derived measurements against the real part before use.
 
 ## Start here
 

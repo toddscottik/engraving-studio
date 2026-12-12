@@ -2,7 +2,7 @@
 
 Start with the supplied chainring and a straight caption. The first demo ends when someone can type and color their own text, rotate it or choose a curved baseline, then drag it across the inner edge and see which part crosses. This exercises the geometry that drawing, SVG import, and workshop exports will all rely on.
 
-Tasks 01–06 are implemented in the browser editor. Run it using the [project instructions](../README.md). Use the [product brief](product.md) for intended behavior and the [chainring reference](../references/chainring/README.md) for the source measurements.
+Tasks 01–07 are implemented in the browser editor. Run it using the [project instructions](../README.md). Use the [product brief](product.md) for intended behavior and the [chainring reference](../references/chainring/README.md) for the source measurements.
 
 ## Implementation handoff
 
@@ -13,8 +13,9 @@ Tasks 01–06 are implemented in the browser editor. Run it using the [project i
 - **05 interaction check.** Import a horizontal 30-unit line with a 2-unit stroke and butt caps. At X = 0 and Y = −72 mm it fits the sample sector. Set rotation to 12°. The centerline stays inside while the lower edge crosses the inner arc. Only that overhang should be hatched and export should be disabled. Move to Y = −85 mm to restore export. Drag a corner and undo once to restore the previous placement.
 - **06.** [Local projects](../README.md#local-projects) use version 3 with explicit millimetre units. Keep version 1 and 2 readers. The original XML of new uploads is stored as data only. Reopen using the saved outlines. Verify embedded photo dimensions, calibration and layer geometry before replacing the current design. Placement errors are editable.
 - **06 interaction check.** Upload the reference PNG as a custom photo. Calibrate on four points at 110 mm. Add a rectangle, circular exclusion, clearance, curved caption, freehand stroke and rotated SVG. Move the caption across an edge, save and close the session. Reopen in a fresh session. The paths should match and the caption should be selected with export disabled. Edit the wording, move it inside, export, save and reopen again. Check for identical SVG output.
-- **07 is next.** Dimensioned SVG export is partially implemented. Recheck the origin and a translated 18 mm mark at two zoom levels. Test physical dimensions in workshop software when available.
-- **08–10 remain open.** Placement PDF, optional marking-field checks and physical acceptance still need work.
+- **07.** [Dimensioned SVG export](../README.md#export-svg) uses the combined artwork bounds and calibrated page from `outputLayout` in `src/output.ts`. Preserve the item origin when positioning the same paths on a larger PDF sheet. The SVG description records the origin relative to the page. Zoom, pan and preview are display settings.
+- **07 interaction check.** Remove the sample caption. Upload a solid 18 × 3 rectangle and set its width to 18 mm, X to 12 mm and Y to −85 mm. Export at 100% and 200% zoom. Both files should be identical. In a separate viewer, verify an 18 × 3 mm mark centered at (164.32, 68.82416) mm from the page’s top left. Browser checks passed. Workshop import and physical registration remain unverified.
+- **08 is next.** Build the placement PDF. Optional marking-field checks and physical acceptance remain open in 09–10.
 
 ## First demo
 

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Button, Checkbox, ColorInput, Drawer, Menu, SegmentedControl } from '@mantine/core'
+import { Button, Checkbox, ColorInput, Drawer, Menu, SegmentedControl, Tooltip } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { AlertCircle, CheckCircle2, ChevronDown, Download, Eye, FolderOpen, ImagePlus, PanelRight, Pencil, Redo2, Save, Signature as Sign, Type, X, Undo2, Upload } from 'lucide-react'
 import template from '../references/chainring/template.json'
@@ -9,15 +9,41 @@ import { artworkSvg, download, ProjectError, readProjectFile, readArtwork, saveP
 import { ArtworkImportError } from './svg'
 import { FontPicker, useFontLibrary } from './FontPicker'
 import { measure, polar } from './geometry'
-import type { Fonts, Layer, Transform } from './geometry'
+import type { Fonts, Layer, Measured, Transform } from './geometry'
+import { outputLayout } from './output'
 import { colors, useEditor } from './store'
 
 import { Field } from './Field'
-import { engravingArea, frame } from './surface'
+import { engravingArea, frame, type Surface } from './surface'
 import { useTemplateTools } from './TemplateTools'
 
 const title = (layer: Layer) => layer.type === 'text' ? layer.text || 'Empty caption' : layer.name
 const toolIcons = { text: Type, drawing: Pencil, svg: ImagePlus }
+
+function ExportButton({ measured, surface, blocked }: {
+  measured: Measured[]; surface: Surface; blocked: string
+}) {
+  const layout = outputLayout(measured, surface)
+  const reason = blocked || layout.reason
+  const mm = (value: number) => Number(value.toFixed(3))
+  const details = 'reason' in layout ? null : <div className="export-details">
+    <dl>
+      <dt>Artwork</dt><dd>{mm(layout.bounds.width)} × {mm(layout.bounds.height)} mm</dd>
+      <dt>Center offset</dt><dd>X {mm(layout.bounds.center.x)}, Y {mm(layout.bounds.center.y)} mm</dd>
+      <dt>Page</dt><dd>{mm(layout.width)} × {mm(layout.height)} mm</dd>
+    </dl>
+    Check size and position after import.
+  </div>
+  return <Tooltip label={reason || details} position="bottom-end" offset={8} openDelay={250}
+    multiline maw={310} events={{ hover:true, focus:true, touch:false }}>
+    <span className="export-action" tabIndex={reason ? 0 : undefined}>
+      <Button size="sm" color="dark" disabled={!!reason} leftSection={<Download/>}
+        onClick={() => download(surface.photo ? 'artwork.svg' : 'chainring.svg','image/svg+xml',artworkSvg(measured,surface))}>
+        Export SVG
+      </Button>
+    </span>
+  </Tooltip>
+}
 
 export function App({ fonts }: { fonts: Fonts }) {
   const { design, selected, select, commit, undo, redo, past, future } = useEditor()
@@ -48,7 +74,8 @@ export function App({ fonts }: { fonts: Fonts }) {
   const item = active?.layer
   const sizeBeforeRotation = active?.localBounds
   const invalid = measured.find(m => !m.valid)
-  const allowed = ready && !area.isEmpty() && !!layers.length && !invalid && !drawing && !templateMode && !transform
+  const exportBlocked = templateMode ? 'Switch to Artwork to export.' : drawing ? 'Finish drawing to export.'
+    : transform ? 'Finish the current edit to export.' : area.isEmpty() ? 'No usable engraving area remains.' : ''
   function patch(changes: Partial<Layer>) {
     const next = layers.map(layer => layer.id === selected ? { ...layer, ...changes } as Layer : layer)
     commit({ ...design, layers: next })
@@ -200,8 +227,7 @@ export function App({ fonts }: { fonts: Fonts }) {
         </Menu>
         <Button size="sm" variant="default" disabled={drawing || templateMode || (!layers.length && !preview)} leftSection={<Eye/>}
           onClick={() => setPreview(!preview)}>{preview ? 'Exit preview' : 'Preview'}</Button>
-        <Button size="sm" color="dark" disabled={!allowed} leftSection={<Download/>}
-          onClick={() => download(surface.photo ? 'artwork.svg' : 'chainring.svg','image/svg+xml',artworkSvg(measured,surface))}>Export SVG</Button>
+        <ExportButton measured={measured} surface={surface} blocked={exportBlocked}/>
       </div>
     </header>
     {tools.input}
