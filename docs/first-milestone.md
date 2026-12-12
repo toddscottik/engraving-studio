@@ -2,7 +2,14 @@
 
 Start with the supplied chainring and a straight caption. The first demo ends when someone can type and color their own text, rotate it or choose a curved baseline, then drag it across the inner edge and see which part crosses. This exercises the geometry that drawing, SVG import, and workshop exports will all rely on.
 
-Task 00 has a working concept prototype. Tasks 01–10 are production implementation work. Use the [product brief](product.md) for intended behavior and the [chainring reference](../references/chainring/README.md) for the source measurements.
+Tasks 01–03 are implemented in the browser editor. Run it using the [project instructions](../README.md). Use the [product brief](product.md) for intended behavior and the [chainring reference](../references/chainring/README.md) for the source measurements.
+
+## Implementation handoff
+
+- **01–03.** The photo, calibration and sector share item coordinates. OpenType.js supplies Latin and Cyrillic outlines from Inter, Roboto Slab, Oswald, Caveat, Playfair Display, Russo One, Pacifico and Roboto Mono. Installed fonts require browser permission. TTF, OTF and WOFF files can also be opened locally. Custom captions store glyph outlines and metrics for portability. The inspector supports letter spacing and both arch directions. Each drag of the rotation or bend handle creates one undo step. Older projects default to Inter, no extra spacing and an upward arch for curved captions. Paper.js subtracts the allowed sector from each transformed shape. Preview, validation and SVG output use the same path geometry. The satin preview uses layer colors. Production SVG remains monochrome.
+- **04 is next.** The example sector has adjustable radii, sweep and rotation. User-supplied reference photos, calibration tools, other area shapes, explicit exclusions and edge clearance still need implementation.
+- **05–07 are partially implemented.** Direct drawing, the signature pad with adjustable stroke width, filled-path SVG import, local project files and outlined SVG export work for the bundled chainring. Extend project files for custom templates and unscaled drafts. Imported strokes currently require outlining before import. Test physical dimensions in workshop software when available.
+- **08–10 remain open.** Placement PDF, optional marking-field checks and physical acceptance still need work.
 
 ## First demo
 
@@ -20,7 +27,7 @@ Review the workflow by drawing directly on the item, editing a horizontal captio
 | Task | Depends on | Deliverable and acceptance check |
 | --- | --- | --- |
 | **01 · Open the calibrated chainring** | 00 | Provide one documented command to launch a TypeScript, React, and Zustand app. Open the checked-in PNG and JSON together on the first screen. Show the four calibration points, fitted origin, and the 70–100 mm sector from −60° to +60°. Resize the window and zoom in. The points stay on the bores and the sector stays registered to the face. |
-| **02 · Place straight and curved text** | 01 | Start a new caption horizontally. Rotate it to a diagonal, then try the optional curved path at an initial 85 mm radius. Support size and placement controls for both paths. Use one reproducibly available font, retain the editable string, and derive glyph outlines in item coordinates. Switch paths after moving the caption and verify its anchor survives. |
+| **02 · Place straight and curved text** | 01 | Start a new caption horizontally. Rotate it to a diagonal with the handle above the selection, then try both arch directions at an initial 85 mm radius. Drag the guide beneath the letters through straight and into the opposite arch. Check that the anchor stays fixed. Change the font and spacing, retaining the editable string and deriving glyph outlines in item coordinates. |
 | **03 · Show exactly where the caption crosses** | 02 | Compare the transformed glyph outlines with the allowed region in millimetres. Expose both the out-of-bounds geometry and a validity result. Drag the caption until one part of a letter crosses the inner arc. Only the crossing portion is highlighted. Return it inside and the warning clears. Zooming leaves the result unchanged. |
 
 **Task 01 handoff.** Read the values from [template.json](../references/chainring/template.json). Keep source-image pixels, item millimetres, and viewport pixels distinct. Document the item origin and axis directions, implement point conversion in both directions, and have the overlay and pointer input use those same conversions. As a numerical check, the fitted center maps to the item origin and the upper pair of holes measures approximately 63 mm apart at every zoom level. The next agent should be able to place a point at a specified radius and angle without reading the screen size.
@@ -39,6 +46,6 @@ Review the workflow by drawing directly on the item, editing a horizontal captio
 
 ## Picking up work
 
-Review the prototype in task 00, then start production implementation with task 01 in Personal mode. Carry the replacement logo into the production shell, caption color into task 02, and color round-trip checks into task 06. Task 04 covers settings the personal user owns. Merchant preset authoring and customer use of published settings are a subsequent milestone. After task 01 lands, task 04 can proceed independently of the caption and validation work. After task 05, project persistence and SVG export can proceed independently. Each handoff should give the next agent a launch or reproduction command, the acceptance checks exercised, and any remaining limitations.
+Start from the implementation handoff above. Task 04 covers settings the personal user owns. Merchant preset authoring and customer use of published settings are a subsequent milestone. Each handoff should give the next agent a launch or reproduction command, the acceptance checks exercised, and any remaining limitations.
 
 The first demo runs entirely in the browser. Node.js with TypeScript and PostgreSQL remain the planned backend stack for persistent services. Merchant orders, 3D face selection, multi-setup engraving, and direct machine output belong to later milestones.

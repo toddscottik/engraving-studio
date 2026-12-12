@@ -5,6 +5,7 @@ Read [the product brief](docs/product.md) before changing editor behavior. For g
 Use the [first milestone tasks](docs/first-milestone.md) to pick up implementation work. Check each task's dependencies and demonstrate its acceptance scenario at handoff.
 
 - Follow the current user request. The brief records the agreed direction, and the proposed milestone provides context for future implementation tasks.
+- Use pnpm for JavaScript dependencies and scripts. Keep pnpm-lock.yaml in sync with package.json.
 - Store physical dimensions in millimetres. Keep photo pixels, screen coordinates, and physical coordinates distinct. Use the same physical geometry for editor validation and export.
 - Preserve the provenance of each dimension. Published specifications, photo estimates, and user-chosen boundaries have different meanings. Keep the original reference image and its calibration points together.
 - Keep personal-use workflows usable without a machine profile or merchant account. An unknown machine fit is a valid state.
