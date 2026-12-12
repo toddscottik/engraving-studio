@@ -45,6 +45,8 @@ The workshop imports the SVG into its laser software and chooses material and ma
 
 An operator can define a marking field by width and height in millimetres and position it relative to the item as held in its fixture. Report item-area fit and single-setup field fit independently. With no machine selected, report machine fit as unknown and allow dimensioned artwork export. A marking field describes reach in one setup. Physical clearance for the entire part and fixture remains a workshop check.
 
+The personal editor stores one optional axis-aligned field per design. Its center and size are physical coordinates relative to the item origin. The check compares all transformed ink with the field, including expanded strokes. An overrun is advisory for both file downloads. The item scale and engraving boundaries still govern export eligibility. Saved field coordinates retain their millimetre values after recalibration, so check the fixture position again if the origin changes.
+
 Leave multi-position engraving to the operator in the first version. Splitting a continuous inscription introduces an alignment step at each seam. Later a merchant could publish regions for a tested fixture setup.
 
 ## First milestone and acceptance examples

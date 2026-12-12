@@ -9,6 +9,8 @@ import photo from '../references/chainring/reference.png'
 import { bendBy, penPath, resizeGraphic } from './geometry'
 import type { Caption, Layer, Measured, Point, Transform } from './geometry'
 import { pointer, type usePen } from './ink'
+import { dragField, type MarkingField } from './machine'
+import { MachineOverlay } from './MachineField'
 
 type Props = {
   surface: Surface
@@ -22,12 +24,16 @@ type Props = {
   guides: boolean
   pen: ReturnType<typeof usePen>
   strokeWidth: number
+  field?: MarkingField
+  editingField: boolean
+  onField: (next: MarkingField | undefined, done: boolean) => void
   select: (id: string) => void
   onTransform: (p: Transform | null, commit: boolean) => void
 }
 type Drag = {
   pointerId: number
-  operation: 'template' | 'pan' | 'move' | 'rotate' | 'bend' | 'resize'
+  operation: 'template' | 'field' | 'pan' | 'move' | 'rotate' | 'bend' | 'resize'
+  machine?: { field?: MarkingField; handle: string }
   corner?: number
   box?: Measured['localBounds']
   start: Point
@@ -98,7 +104,7 @@ function Selection({ measured, unit }: { measured: Measured; unit: number }) {
 
 export function Canvas(props: Props) {
   const { area, measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select, onTransform } = props
-  const { surface, tools } = props
+  const { surface, tools, field, editingField, onField } = props
   const { width,height,offset,points:holes,diameter } = frame(surface)
   const draft = templateMode ? tools.draft : null
   const polygon = draft?.mode === 'Polygon' ? draft : null
@@ -108,8 +114,18 @@ export function Canvas(props: Props) {
   const [center, setCenter] = useState({ x: 0, y: 0 })
   const [pan, setPan] = useState(false)
   const marking = !!draft
-  useEffect(() => { if (marking) setPan(false) }, [marking])
+  useEffect(() => { if (marking || editingField) setPan(false) }, [marking,editingField])
   const drag = useRef<Drag | null>(null)
+  useEffect(() => {
+    function cancel(e: KeyboardEvent) {
+      if (e.key === 'Escape' && drag.current?.machine) {
+        drag.current = null
+        onField(undefined,true)
+      }
+    }
+    if (editingField) window.addEventListener('keydown',cancel)
+    return () => window.removeEventListener('keydown',cancel)
+  },[editingField,onField])
   const span = (surface.photo || surface.reference ? Math.max(width,height)*1.04 : 257) / zoom
   const origin = surface.photo || surface.reference ? { x:offset.x+width/2, y:offset.y+height/2 } : { x:0,y:0 }
   const hand = (pan || preview) && !drawing
@@ -121,13 +137,19 @@ export function Canvas(props: Props) {
     if (e.button !== 0 || drag.current) return
     setHover(null)
     const target = e.target as Element
+    if (editingField && !pan && (!field || target.closest('[data-machine]'))) {
+      const handle = target.closest('[data-grip]')?.getAttribute('data-grip') ?? 'move'
+      drag.current = { pointerId:e.pointerId, operation:'field', start:pointer(e), machine:{ field,handle } }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
+    }
     if (templateMode && !pan && tools.gesture.begin(target,pointer(e),unit)) {
       drag.current = { pointerId:e.pointerId, operation:'template', start:pointer(e) }
       e.currentTarget.setPointerCapture(e.pointerId)
       return
     }
     const id = target.closest('[data-layer]')?.getAttribute('data-layer')
-    const hit = measured.find(m => m.layer.id === id)
+    const hit = editingField ? undefined : measured.find(m => m.layer.id === id)
     const layer = hit?.layer
     const grip = target.closest('[data-handle]')
     const handle = grip?.getAttribute('data-handle')
@@ -150,6 +172,10 @@ export function Canvas(props: Props) {
     const p = pointer(e)
     if (d.operation === 'template') return tools.gesture.update(p,false)
     const dx = p.x - d.start.x, dy = p.y - d.start.y
+    if (d.machine) {
+      onField(Math.hypot(dx,dy) < 2*unit ? undefined : dragField(d.machine.field,d.machine.handle,d.start,p),false)
+      return
+    }
     const { layer } = d
     if (d.operation === 'pan' || !layer) {
       setCenter({ x: center.x - dx, y: center.y - dy })
@@ -171,6 +197,12 @@ export function Canvas(props: Props) {
   }
   function finish(e: PointerEvent<SVGSVGElement>) {
     if (drag.current?.pointerId !== e.pointerId) return
+    const { machine,start } = drag.current
+    if (machine) {
+      const p = pointer(e)
+      const moved = e.type === 'pointerup' && Math.hypot(p.x-start.x,p.y-start.y) >= 2*unit
+      onField(moved ? dragField(machine.field,machine.handle,start,p) : undefined,true)
+    }
     if (drag.current.operation === 'template') tools.gesture.finish(pointer(e),e.type !== 'pointerup')
     if (drag.current.changes) onTransform(e.type === 'pointerup' ? drag.current.changes : null, true)
     drag.current = null
@@ -179,7 +211,7 @@ export function Canvas(props: Props) {
   const controls = { onPointerDown: begin, onPointerMove: move, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish }
   return <section className="work">
     <div className="stage" ref={stage.ref}>
-      <svg className={drawing || (draft && !pan) ? 'drawing' : hand ? 'hand' : 'selecting'} aria-label="Engraving canvas"
+      <svg className={drawing || ((draft || (editingField && !field)) && !pan) ? 'drawing' : hand ? 'hand' : 'selecting'} aria-label="Engraving canvas"
         onPointerLeave={() => setHover(null)}
         onDoubleClick={polygon && !pan ? tools.finishPolygon : undefined}
         data-redraw={templateMode && surface.boundary && surface.boundary.kind !== 'Polygon' && !pan ? true : undefined}
@@ -224,7 +256,8 @@ export function Canvas(props: Props) {
             <path d={penPath(line, strokeWidth)} fill="url(#overflow)" mask="url(#excess)"/>
           </g>)}
         </g>}
-        {active && !templateMode && !hand && !drawing && <Selection measured={active} unit={unit}/>}
+        {field && showGuides && !templateMode && <MachineOverlay field={field} unit={unit} editing={editingField && !hand}/>}
+        {active && !templateMode && !hand && !drawing && !editingField && <Selection measured={active} unit={unit}/>}
       </svg>
       {templateMode && tools.gesture.preview && <TemplateReadout tools={tools} unit={unit}
         origin={{ x:origin.x+center.x, y:origin.y+center.y }}/>}

@@ -44,6 +44,14 @@ The searchable font picker includes eight Latin and Cyrillic typefaces. Choose *
 
 Layer colors are kept in the editable project. The satin preview shades each layer in its chosen color.
 
+## Check a laser marking field
+
+In the **Artwork** inspector on a scaled item, choose **Set up** next to **Machine fit unknown**. Drag a rectangle on the item, or enter **Field width** and **Field height** in millimetres and choose **Add field**. Numeric setup initially centers the field on all artwork, or on the item origin for an empty project.
+
+Use the purple rectangle to represent the reach of one fixture setup. Drag its body to move it, drag a corner to resize it, or enter **Center X** and **Center Y** relative to the item origin. **Center on artwork** moves the field and leaves the artwork in place. Choose **Done** to return to artwork editing. On a phone, close the inspector to drag the field on the canvas.
+
+The inspector checks the item boundary and marking field independently across all layers. Outside the field, check whether you need to reposition the fixture or change the artwork size. This warning leaves the full SVG and placement PDF available. Neither output includes the field or splits the design. Verify the setup and physical clearance separately. **Edit field → Remove field** returns the machine check to unknown. Local projects retain the optional field.
+
 ## Export SVG
 
 Hover over **Export SVG** to check the overall artwork size, center offset and page dimensions. The offset measures the center of the combined visible bounds after rotation relative to the item origin. If export is disabled, the tooltip explains what to fix. Finish editing, calibrate the photo, mark a usable area and fit every layer inside it. A machine profile is optional.

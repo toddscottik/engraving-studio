@@ -187,7 +187,7 @@ export function useTemplateTools(closeDrawer: () => void, showTemplate: () => vo
     <div className="tools">
       <button disabled={!!draft} onClick={() => upload.current?.click()}><ImagePlus/>Load photo</button>
       {surface.photo && <button disabled={!!draft} onClick={() => {
-        commit({ ...design, surface: exampleSurface, sector: initialSector, layers: [] })
+        commit({ surface: exampleSurface, sector: initialSector, layers: [] })
         resetForSurface(exampleSurface)
       }}>Use example</button>}
     </div>

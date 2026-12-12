@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { exampleSurface, frame, surfaceSchema } from './surface.ts'
 import type { Design } from './store'
 import { fontNames } from './geometry.ts'
+import { fieldSchema } from './machine.ts'
 
 const coordinate = z.number()
 const point = z.object({ x: coordinate, y: coordinate })
@@ -25,6 +26,7 @@ const project = z.object({
   template: z.enum(['pass-quest-56-v1', 'photo']),
   design: z.object({
     surface: surfaceSchema.optional(),
+    markingField: fieldSchema.optional(),
     sector: z.object({
       inner: z.number().min(.1), outer: z.number().max(10000),
       angle: z.number().min(-180).max(180), sweep: z.number().min(1).max(360),

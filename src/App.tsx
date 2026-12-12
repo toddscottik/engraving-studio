@@ -16,6 +16,8 @@ import { colors, useEditor } from './store'
 import { Field } from './Field'
 import { engravingArea, frame, type Surface } from './surface'
 import { useTemplateTools } from './TemplateTools'
+import { checkField, type MarkingField } from './machine'
+import { MachineSettings, MachineStatus } from './MachineField'
 
 const title = (layer: Layer) => layer.type === 'text' ? layer.text || 'Empty caption' : layer.name
 const toolIcons = { text: Type, drawing: Pencil, svg: ImagePlus }
@@ -78,6 +80,9 @@ export function App({ fonts }: { fonts: Fonts }) {
   const [guides, setGuides] = useState(true)
   const [preview, setPreview] = useState(false)
   const [drawing, setDrawing] = useState(false)
+  const [fieldOpen, setEditingField] = useState(false)
+  const editingField = fieldOpen && view.scaled && !templateMode
+  const [fieldPreview, setFieldPreview] = useState<MarkingField>()
   const [pad, setPad] = useState(false)
   const [strokeWidth, setStrokeWidth] = useState(.9)
   const [message, setMessage] = useState('')
@@ -88,7 +93,7 @@ export function App({ fonts }: { fonts: Fonts }) {
   const [projectSession, setProjectSession] = useState(0)
   const pen = usePen()
   const library = useFontLibrary()
-  const tools = useTemplateTools(() => setDrawer(false), () => { setTemplateMode(true); setPreview(false) })
+  const tools = useTemplateTools(() => setDrawer(false), () => { setTemplateMode(true); setPreview(false); setEditingField(false) })
   const area = useMemo(() => engravingArea(tools.surface,tools.sector), [tools.surface,tools.sector])
   const placed = useMemo(() => templateMode ? [] : layers.map(layer => measure(layer, area, fonts)), [layers, area, fonts,templateMode])
   const measured = transform ? placed.map(m => m.layer.id === selected
@@ -97,6 +102,18 @@ export function App({ fonts }: { fonts: Fonts }) {
   const item = active?.layer
   const sizeBeforeRotation = active?.localBounds
   const invalid = measured.find(m => !m.valid)
+  const field = fieldPreview ?? design.markingField
+  const machine = checkField(field,measured,view.scaled)
+  function changeField(markingField?: MarkingField) {
+    commit({ ...design, markingField })
+    if (!markingField) setEditingField(false)
+  }
+  function toggleField() {
+    setEditingField(!editingField)
+    setPreview(false)
+    setGuides(true)
+    if (editingField && narrow) setDrawer(false)
+  }
   const exportBlocked = templateMode ? 'Switch to Artwork to export.' : drawing ? 'Finish drawing to export.'
     : transform ? 'Finish the current edit to export.' : area.isEmpty() ? 'No usable engraving area remains.' : ''
   function patch(changes: Partial<Layer>) {
@@ -107,6 +124,7 @@ export function App({ fonts }: { fonts: Fonts }) {
     const current = useEditor.getState().design
     commit({ ...current, layers: [...current.layers, layer] }, layer.id)
     setPreview(false)
+    setEditingField(false)
     setMessage('')
   }
   function placement() {
@@ -145,6 +163,8 @@ export function App({ fonts }: { fonts: Fonts }) {
         commit(next, issue?.layer.id ?? next.layers.at(-1)?.id)
         setProjectSession(n => n + 1)
         setTransform(null)
+        setEditingField(false)
+        setFieldPreview(undefined)
         setTemplateMode(!next.layers.length)
         setPreview(false)
         setMessage('')
@@ -161,14 +181,15 @@ export function App({ fonts }: { fonts: Fonts }) {
   }
   const actionList = [
     { icon: Type, label: 'Add text', action: addText },
-    { icon: Pencil, label: 'Draw on item', action: () => { setDrawing(true); setPreview(false) } },
+    { icon: Pencil, label: 'Draw on item', action: () => { setDrawing(true); setPreview(false); setEditingField(false) } },
     { icon: Sign, label: 'Signature pad', action: () => setPad(true) },
     { icon: Upload, label: 'Upload SVG', action: () => upload.current?.click() },
   ]
   const inspector = <>
     <SegmentedControl fullWidth data={['Artwork','Template']} value={templateMode ? 'Template' : 'Artwork'}
-      disabled={drawing} onChange={tab => { tools.cancel(); setTemplateMode(tab === 'Template'); setPreview(false) }}/>
-    {templateMode ? tools.inspector : drawing ? <>
+      disabled={drawing} onChange={tab => { tools.cancel(); setTemplateMode(tab === 'Template'); setPreview(false); setEditingField(false) }}/>
+    {templateMode ? tools.inspector : editingField ?
+      <MachineSettings field={field} result={machine} change={changeField}/> : drawing ? <>
       <h2>Freehand drawing</h2>
       <Field label="Stroke width" value={strokeWidth} min={.1} max={8} change={setStrokeWidth}/>
       <p>Draw directly on the item. Finish to group your strokes as one layer.</p>
@@ -218,7 +239,7 @@ export function App({ fonts }: { fonts: Fonts }) {
       <Field label="Rotation" suffix="°" min={-360} max={360} value={item.rotation} change={rotation => patch({rotation})}/>
     </div> : <p>Add text, draw on the face, or upload an SVG to begin.</p>}
   </>
-  const fitStatus = !ready || area.isEmpty() ? <div className="status warning" role="status">
+  const itemStatus = !ready || area.isEmpty() ? <div className="status warning" role="status">
     <AlertCircle/>{!view.scaled ? 'Unscaled draft' : surface.boundary === null ? 'Mark an engraving area' : 'No usable area left'}
   </div> : !templateMode && !drawing && item && (
     <div className={invalid ? 'status warning' : 'status'} role="status">
@@ -226,6 +247,10 @@ export function App({ fonts }: { fonts: Fonts }) {
       {invalid ? invalid.error || (invalid.layer.id === selected ? 'Crosses the engraving boundary' : title(invalid.layer)+' crosses the boundary') : 'Inside engraving area'}
     </div>
   )
+  const fitStatus = <>{itemStatus}
+    {!templateMode && !drawing && view.scaled &&
+      <MachineStatus field={field} result={machine} editing={editingField} toggle={toggleField}/>}
+  </>
   return <>
     <header>
       <div className="brand">
@@ -244,12 +269,12 @@ export function App({ fonts }: { fonts: Fonts }) {
           <Menu.Dropdown>
             <Menu.Item leftSection={<ImagePlus/>} onClick={tools.open}>New from photo</Menu.Item>
             <Menu.Item leftSection={<FolderOpen/>} onClick={() => project.current?.click()}>Open project</Menu.Item>
-            <Menu.Item leftSection={<Save/>} disabled={!!tools.draft || !!transform} onClick={save}>Save project</Menu.Item>
+            <Menu.Item leftSection={<Save/>} disabled={!!tools.draft || !!transform || !!fieldPreview} onClick={save}>Save project</Menu.Item>
             {tools.draft && <Menu.Label>Finish or cancel the current marking to save.</Menu.Label>}
           </Menu.Dropdown>
         </Menu>
         <Button size="sm" variant="default" disabled={drawing || templateMode || (!layers.length && !preview)} leftSection={<Eye/>}
-          onClick={() => setPreview(!preview)}>{preview ? 'Exit preview' : 'Preview'}</Button>
+          onClick={() => { setEditingField(false); setPreview(!preview) }}>{preview ? 'Exit preview' : 'Preview'}</Button>
         <ExportButtons measured={measured} surface={surface} blocked={exportBlocked} notify={setMessage}/>
       </div>
     </header>
@@ -275,7 +300,7 @@ export function App({ fonts }: { fonts: Fonts }) {
           <div className="layers">{[...measured].reverse().map(({ layer, valid }) => {
             const Icon = layer.type === 'drawing' && layer.name === 'Signature' ? Sign : toolIcons[layer.type]
             return <div className="layer" key={layer.id}>
-              <button aria-pressed={layer.id === selected} onClick={() => {select(layer.id); setPreview(false)}}>
+              <button aria-pressed={layer.id === selected} onClick={() => {select(layer.id); setPreview(false); setEditingField(false)}}>
               <Icon/><span>{title(layer)}</span>{!valid && <AlertCircle className="warning"/>}</button>
               <button className="remove" aria-label={'Remove ' + title(layer)} title="Remove layer"
                 onClick={() => commit({ ...design, layers: layers.filter(l => l.id !== layer.id) })}><X/></button>
@@ -285,20 +310,27 @@ export function App({ fonts }: { fonts: Fonts }) {
       </aside>
       <div className="workspace">
         <div className="topline"><div><h1>{surface.photo?.name ?? 'Aero chainring'}</h1><p>{surface.photo ? view.scaled ? 'Calibrated photo' : 'Draft · Scale required' : 'PASS QUEST · 56T · Front face'}</p></div>
-          {narrow && <Button variant="default" size="xs" leftSection={<PanelRight/>} onClick={() => setDrawer(true)}>Inspector</Button>}
+          {narrow && <Button variant="default" size="xs" leftSection={<PanelRight/>} onClick={() => setDrawer(true)}>{editingField ? 'Marking field' : 'Inspector'}</Button>}
         </div>
         <Canvas key={JSON.stringify([projectSession, surface.photo?.name, surface.reference])} {...{ surface, tools, measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select }}
+          field={field} editingField={editingField} onField={(next,done) => {
+            setFieldPreview(done ? undefined : next)
+            if (done && next) changeField(next)
+          }}
           area={area.pathData} onTransform={(p, done) => {
             if (done && p) patch(p)
             setTransform(done ? null : p)
           }}/>
         <footer>{preview ? 'Satin metal simulation' : templateMode ? view.scaled ? 'Reference points and center' : 'Draft · Scale required' : drawing ? 'Drawing on the item' :
+          editingField ? <><span className="field-key">{field ? 'Editing marking field' : 'Drag to draw a marking field'}</span>
+            {narrow && <Button size="compact-xs" variant="subtle" onClick={toggleField}>Done editing</Button>}</> :
           <><Checkbox size="xs" label="Area guides" checked={guides} onChange={e => setGuides(e.currentTarget.checked)}/>
-          {guides && <span className="violation">Outside area</span>}</>}
+          {guides && <span className="violation">Outside area</span>}
+          {field && (guides || narrow) && <span className="field-key">{narrow && machine.fit==='outside' ? 'Outside field' : 'Marking field'}</span>}</>}
           <span className="units">{view.scaled ? 'Units · mm' : 'Provisional sizes'}</span></footer>
       </div>
       {narrow ? <Drawer opened={drawer} onClose={() => setDrawer(false)} position="right" size="min(340px, 92vw)" title="Inspector">
-        <div className="inspector">{inspector}{fitStatus}</div></Drawer> :
+        <div className="inspector">{fitStatus}{inspector}</div></Drawer> :
         <aside className="inspector">
           <div className="properties">{inspector}</div>
           {fitStatus}

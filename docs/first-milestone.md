@@ -2,7 +2,7 @@
 
 Start with the supplied chainring and a straight caption. The first demo ends when someone can type and color their own text, rotate it or choose a curved baseline, then drag it across the inner edge and see which part crosses. This exercises the geometry that drawing, SVG import, and workshop exports will all rely on.
 
-Tasks 01–08 are implemented in the browser editor. Run it using the [project instructions](../README.md). Use the [product brief](product.md) for intended behavior and the [chainring reference](../references/chainring/README.md) for the source measurements.
+Tasks 01–09 are implemented in the browser editor. Run it using the [project instructions](../README.md). Use the [product brief](product.md) for intended behavior and the [chainring reference](../references/chainring/README.md) for the source measurements.
 
 ## Implementation handoff
 
@@ -17,7 +17,9 @@ Tasks 01–08 are implemented in the browser editor. Run it using the [project i
 - **07 interaction check.** Remove the sample caption. Upload a solid 18 × 3 rectangle and set its width to 18 mm, X to 12 mm and Y to −85 mm. Export at 100% and 200% zoom. Both files should be identical. In a separate viewer, verify an 18 × 3 mm mark centered at (164.32, 68.82416) mm from the page’s top left. Browser checks passed. Workshop import and physical registration remain unverified.
 - **08.** [Placement PDF](../README.md#print-a-placement-sheet) loads pdf-lib on demand. The sheet uses the same checked paths as the SVG. The sample outline and four targets come from reference photo pixels. Custom photos use a faint background with two or four registration points. Page selection keeps the original scale.
 - **08 interaction check.** Repeat the 18 × 3 mm mark check on the A3 chainring sheet. Measure the rectangle relative to the large origin cross at X = 12 and Y = −85 mm. Verify all four bolt centers and the 100 mm scale bar. The digital checks pass. Actual-size printing, registration against the part and laser-software import are still pending.
-- **09 is next.** Add optional marking-field checks. Keep item fit separate from machine fit and allow export without a profile.
+- **09.** The [optional laser marking field](../README.md#check-a-laser-marking-field) is stored as `design.markingField` in millimetres. Projects without it remain valid. Its rectangle checks the extrema of all visible paths independently of item fit. Keep this advisory overlay out of preview, SVG and PDF.
+- **09 interaction check.** Center a 16 × 8 mm field on the 18 × 3 mm mark. Expect valid item placement and a field warning. Increase field width to 24 mm and shift it away. Center it again to restore fit. Reopen the project and remove the field. Machine fit returns to unknown and the SVG stays identical.
+- **10 is next.** Run the end-to-end milestone acceptance scenario and keep physical checks separate from digital verification.
 
 ## First demo
 
