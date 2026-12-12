@@ -6,7 +6,7 @@ import { frame, type Surface } from './surface'
 import { TemplateOverlay, TemplateReadout } from './TemplateOverlay'
 import type { useTemplateTools } from './TemplateTools'
 import photo from '../references/chainring/reference.png'
-import { bendBy, penPath } from './geometry'
+import { bendBy, penPath, resizeGraphic } from './geometry'
 import type { Caption, Layer, Measured, Point, Transform } from './geometry'
 import { pointer, type usePen } from './ink'
 
@@ -27,7 +27,9 @@ type Props = {
 }
 type Drag = {
   pointerId: number
-  operation: 'template' | 'pan' | 'move' | 'rotate' | 'bend'
+  operation: 'template' | 'pan' | 'move' | 'rotate' | 'bend' | 'resize'
+  corner?: number
+  box?: Measured['localBounds']
   start: Point
   layer?: Layer
   changes?: Transform
@@ -59,14 +61,29 @@ function BendGuide({ layer, baseline, unit }: {
   </g>
 }
 
+function resizeCursor(rotation: number, corner: number) {
+  const diagonal = corner === 0 || corner === 3 ? 0 : 2
+  return ['nwse-resize','ns-resize','nesw-resize','ew-resize'][(Math.round(rotation / 45) + diagonal + 8) % 4]
+}
+
 function Selection({ measured, unit }: { measured: Measured; unit: number }) {
   const { localBounds: box, layer, baseline } = measured
   if (!box) return null
-  const gap = 5 * unit
+  // Fixed screen padding leaves room to grab tiny marks without shifting
+  // the opposite handle as thin artwork grows.
+  const gap = (baseline ? 5 : 10) * unit
   const top = box.top - gap
   return <g data-layer={layer.id} transform={`translate(${layer.x} ${layer.y}) rotate(${layer.rotation})`}>
     <rect x={box.left-gap} y={top} width={box.width+2*gap} height={box.height+2*gap}
       stroke={baseline ? 'none' : '#6ebaff'} strokeWidth={unit} fill="transparent"/>
+    {layer.type !== 'text' && [box.left-gap, box.right+gap, box.left-gap, box.right+gap].map((x, i) =>
+      <g key={i} data-handle="resize" data-corner={i}
+        style={{cursor: resizeCursor(layer.rotation, i)}}
+        transform={`translate(${x} ${i < 2 ? top : box.bottom+gap}) scale(${unit})`}>
+        <title>Drag to resize proportionally</title>
+        <circle r="10" fill="transparent"/>
+        <rect x="-4" y="-4" width="8" height="8" rx="1.5" fill="#fff" stroke="#246aa3" strokeWidth="1.5"/>
+      </g>)}
     <path d={`M${box.center.x} ${top}v${-20*unit}`} stroke="#6ebaff" strokeWidth={unit}/>
     <g data-handle="rotate" transform={`translate(${box.center.x} ${top-22*unit}) scale(${unit})`}>
       <title>Drag to rotate</title>
@@ -110,11 +127,14 @@ export function Canvas(props: Props) {
       return
     }
     const id = target.closest('[data-layer]')?.getAttribute('data-layer')
-    const layer = measured.find(m => m.layer.id === id)?.layer
-    const handle = target.closest('[data-handle]')?.getAttribute('data-handle')
-    const operation = hand || !layer ? 'pan' : handle === 'rotate' || handle === 'bend' ? handle : 'move'
+    const hit = measured.find(m => m.layer.id === id)
+    const layer = hit?.layer
+    const grip = target.closest('[data-handle]')
+    const handle = grip?.getAttribute('data-handle')
+    const operation = hand || !layer ? 'pan' : handle === 'rotate' || handle === 'bend' || handle === 'resize' ? handle : 'move'
     if (layer && !hand) select(layer.id)
-    drag.current = { pointerId: e.pointerId, operation, layer, start: pointer(e) }
+    drag.current = { pointerId: e.pointerId, operation, layer, start: pointer(e),
+      box: hit?.localBounds, corner: Number(grip?.getAttribute('data-corner')) }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   function move(e: PointerEvent<SVGSVGElement>) {
@@ -135,7 +155,9 @@ export function Canvas(props: Props) {
       setCenter({ x: center.x - dx, y: center.y - dy })
       return
     }
-    if (d.operation === 'rotate') {
+    if (d.operation === 'resize' && layer.type !== 'text' && d.box && d.corner !== undefined) {
+      d.changes = resizeGraphic(layer, d.box, d.corner, { x:dx, y:dy })
+    } else if (d.operation === 'rotate') {
       const degrees = layer.rotation + angle(p, layer) - angle(d.start, layer)
       d.changes = { rotation: Math.round(((degrees + 900) % 360 - 180) * 10) / 10 }
     } else if (d.operation === 'bend' && layer.type === 'text') {

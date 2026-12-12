@@ -22,11 +22,21 @@ Use Node.js 24 and pnpm 11. From the repository root, run `pnpm install --frozen
 4. Under **Exclusions and clearance**, choose **Add exclusion**, select a shape and draw it on the photo. For polygon areas and exclusions, click a corner or select its number in the inspector. Edit **Corner X** or **Corner Y** in millimetres and press Enter. The center fields move the entire shape. **Center on nearest reference** aligns an exclusion to the closest calibration point. Edge clearance shrinks the usable area and expands exclusions.
 5. Release to commit a drag, press Escape to cancel, or use **Undo** to reverse it. Choose the hand tool to pan without drawing. Switch to **Artwork** to see how the design fits. If you recalibrate, drawn boundaries and layer anchors stay registered to the photo. Artwork sizes, sector dimensions and clearance retain their numerical values. Recheck the fit.
 
+## Resize and import artwork
+
+Select a drawing, signature or SVG. Drag its body to move it, a corner to resize it proportionally or the handle above it to rotate it. The opposite corner stays fixed during resizing. Enter **Width** or **Height** in millimetres for precise sizing before rotation. Both dimensions include the strokes. Numeric sizing keeps the layer anchor in place.
+
+**Upload SVG** imports a single recolorable layer. The longest side of the visible artwork starts at 30 mm, regardless of the source page dimensions. Check the size before exporting. The project keeps the outlined geometry. To edit an imported stroke separately, update the original SVG and reimport it.
+
+- Use paths, lines, polylines, polygons, rectangles, circles and ellipses. Groups can inherit presentation attributes or simple inline styles. Supported transforms include translate, rotate, scale and matrix.
+- Use unitless coordinates, solid nonzero fills and solid strokes with butt, round or square caps and round or miter joins. Stroke curves are approximated with short line segments. Preview, placement checks and export share these outlines.
+- Convert text to outlines. Flatten effects, dashes, transparency, clipping, masks, referenced elements and CSS classes before upload. Remove embedded images and external resources. The importer reports unsupported features and leaves existing artwork in place.
+
 ## Lettering and output
 
 The searchable font picker includes eight Latin and Cyrillic typefaces. Choose **On device** in a supporting browser and grant access to browse installed fonts, or use **Open file** for a TTF, OTF or WOFF file. Custom fonts stay in the browser. The project saves the used glyph outlines, metrics and a font identifier. After a reload, you can resize, bend and export the caption. To edit its wording, load that font again or select another one.
 
-SVG import currently accepts filled paths with transforms and strokes already converted to outlines. Imported designs become a single movable layer, initially 30 mm on the longest side. Caption colors are kept in the editable project. The satin preview shades each layer in its chosen color. The SVG contains black paths in millimetres on a page matching the calibrated photo. For the sample, the bolt circle center is approximately (152.32, 153.82) mm from the page’s top left. Only the marked region and its exclusions are checked. Confirm the photo-derived dimensions and placement against the real item before workshop use.
+Layer colors are kept in the editable project. The satin preview shades each layer in its chosen color. The SVG contains black paths in millimetres on a page matching the calibrated photo. For the sample, the bolt circle center is approximately (152.32, 153.82) mm from the page’s top left. Only the marked region and its exclusions are checked. Confirm the photo-derived dimensions and placement against the real item before workshop use.
 
 ## Start here
 

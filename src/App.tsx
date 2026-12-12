@@ -6,6 +6,7 @@ import template from '../references/chainring/template.json'
 import { Canvas } from './Canvas'
 import { Signature, centered, usePen } from './ink'
 import { artworkSvg, download, openProject, readArtwork, saveProject } from './files'
+import { ArtworkImportError } from './svg'
 import { FontPicker, useFontLibrary } from './FontPicker'
 import { measure, polar } from './geometry'
 import type { Fonts, Layer, Transform } from './geometry'
@@ -44,6 +45,7 @@ export function App({ fonts }: { fonts: Fonts }) {
     ? measure({ ...m.layer, ...transform }, area, fonts) : m) : placed
   const active = measured.find(m => m.layer.id === selected)
   const item = active?.layer
+  const sizeBeforeRotation = active?.localBounds
   const invalid = measured.find(m => !m.valid)
   const allowed = ready && !area.isEmpty() && !!layers.length && !invalid && !drawing && !templateMode && !transform
   function patch(changes: Partial<Layer>) {
@@ -89,8 +91,9 @@ export function App({ fonts }: { fonts: Fonts }) {
         measure(graphic, area, fonts)
         add(graphic)
       }
-    } catch {
-      setMessage(kind === 'svg' ? 'Use an SVG with filled paths. Outline strokes and flatten transforms first.' :
+    } catch (error) {
+      setMessage(error instanceof ArtworkImportError ? error.message :
+        kind === 'svg' ? 'Could not read the SVG geometry. Check the paths and try again.' :
         'Choose an Engraving Studio project saved by this version.')
     }
   }
@@ -117,10 +120,17 @@ export function App({ fonts }: { fonts: Fonts }) {
       </> : <>
         <h2 className="asset-title">{item.name}</h2>
         <div className="fields">
+          {sizeBeforeRotation && (['width','height'] as const).map(axis => {
+            const size = sizeBeforeRotation[axis] / item.scale
+            return size > 0 && <Field key={axis} label={axis === 'width' ? 'Width' : 'Height'} commitOnBlur
+              min={size * .01} max={size * 100} value={size * item.scale}
+              change={value => patch({scale: Math.min(100, value / size)})}/>
+          })}
           <Field label="Scale" min={1} max={10000} suffix="%" value={item.scale * 100} change={scale => patch({scale:scale/100})}/>
           {item.type === 'drawing' && <Field label="Stroke width" min={.1*item.scale} max={8*item.scale}
             value={item.pen * item.scale} change={width => patch({ pen: Math.min(8, Math.max(.1, width / item.scale)) })}/>}
         </div>
+        <p className="curve-help">Width and height scale together before rotation.</p>
       </>}
       <div className="color-row">
         <ColorInput label="Color" format="hex" value={item.color} swatches={colors} swatchesPerRow={6}

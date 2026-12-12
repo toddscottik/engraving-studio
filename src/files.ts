@@ -64,24 +64,7 @@ function validatePath(data: string) {
   return shape
 }
 
-// Accept a deliberately narrow subset. Only parsed path coordinates reach React.
-export function readArtwork(source: string) {
-  const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
-  if (doc.documentElement.localName !== 'svg' || doc.querySelector('parsererror')) throw Error()
-  const shapes: paper.CompoundPath[] = []
-  for (const node of doc.querySelectorAll('*')) {
-    if (!['svg','g','path','title','desc'].includes(node.localName)) throw Error()
-    if (node.matches('[style],[transform],[mask],[clip-path],[filter],[opacity],[fill-opacity],[display],[visibility],[fill-rule="evenodd"],[fill="none"],[stroke]:not([stroke="none"])')) throw Error()
-    if (node.localName === 'path') shapes.push(validatePath(node.getAttribute('d') ?? ''))
-  }
-  if (!shapes.length) throw Error()
-  const group = new paper.Group(shapes)
-  const longest = Math.max(group.bounds.width, group.bounds.height)
-  if (!longest) throw Error()
-  group.position = new paper.Point(0, 0)
-  group.scale(30 / longest)
-  return shapes.map(shape => shape.pathData)
-}
+export { readArtwork } from './svg.ts'
 
 export function artworkSvg(measured: Measured[], surface: Surface = exampleSurface) {
   if (!measured.length || measured.some(m => !m.valid)) throw Error('Invalid placement')

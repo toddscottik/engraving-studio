@@ -21,12 +21,27 @@ export type Caption = Base & {
   direction: 'up' | 'down'
   radius: number
 }
-export type Transform = Point | Pick<Base, 'rotation'> | Pick<Caption, 'curved' | 'direction' | 'radius'>
+export type Transform = (Point & { scale?: number }) | Pick<Base, 'rotation'> | Pick<Caption, 'curved' | 'direction' | 'radius'>
 export type Drawing = Base & { type: 'drawing'; lines: Point[][]; pen: number; scale: number; name: string }
 export type Artwork = Base & { type: 'svg'; paths: string[]; name: string; scale: number }
 export type Layer = Caption | Drawing | Artwork
 export type Fonts = Record<FontName, Font[]>
 export type Calibration = { fittedCenterPx: number[]; estimatedMmPerPixel: number }
+
+// The box already includes the starting scale. Keep the opposite corner fixed
+// in item coordinates even when the layer is rotated or its origin is off-center.
+export function resizeGraphic(layer: Drawing | Artwork, box: paper.Rectangle, corner: number, delta: Point) {
+  const horizontal = corner % 2 === 0 ? -1 : 1
+  const vertical = corner < 2 ? -1 : 1
+  const anchor = new paper.Point(horizontal < 0 ? box.right : box.left, vertical < 0 ? box.bottom : box.top)
+    .rotate(layer.rotation, new paper.Point(0, 0))
+  const diagonal = new paper.Point(horizontal * box.width, vertical * box.height)
+    .rotate(layer.rotation, new paper.Point(0, 0))
+  const growth = (delta.x * diagonal.x + delta.y * diagonal.y) / (diagonal.dot(diagonal) || 1)
+  const scale = Math.min(100, Math.max(.01, layer.scale * (1 + growth)))
+  const shift = 1 - scale / layer.scale
+  return { scale, x: layer.x + shift * anchor.x, y: layer.y + shift * anchor.y }
+}
 
 export function toItem([x, y]: number[], calibration: Calibration): Point {
   const [cx, cy] = calibration.fittedCenterPx
