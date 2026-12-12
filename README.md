@@ -12,7 +12,13 @@ Use Node.js 24 and pnpm 11. From the repository root, run `pnpm install --frozen
 
 1. Select the sample lettering. Try a font, letter spacing and color. Drag the handle above the selection to rotate it. Drag the line beneath the letters up or down to bend the text. The inspector offers **Straight**, **Arch up** and **Arch down**. A smaller **Curve radius** makes a tighter arc. Drag the lettering across the inner edge to see the orange hatch. SVG export becomes available again when all layers fit.
 2. Try **Draw on item** or **Signature pad**. The pad’s width slider updates all strokes. Adjust the placed drawing or signature with **Stroke width** in the inspector. Use **Template** in the inspector to adjust the sector. The center cross marks the origin. Positive X points right, positive Y down, and angles increase clockwise from twelve o’clock for the sector. Text rotation starts horizontal.
-3. Use **Project → Save project** to download an editable file. Open it again with **Project → Open project**. Projects reference the bundled example by version or embed the local photo with its calibration and markings. Save before reloading the page.
+3. Use **Project → Save project** to download an editable file. Open it again with **Project → Open project**. Save before reloading the page.
+
+## Local projects
+
+**Save project** downloads `studio.engraving.json`. Finish active marks and drawings first. You can save unscaled photos, unfinished layouts and artwork that overlaps an exclusion. When you reopen the project, the editor selects the first layer with a placement or lettering problem. Correct it before exporting. A project with no layers opens in the Template inspector.
+
+Version 3 records millimetres, the template, calibration points in source pixels, exclusions, clearance and editable layers. It references the bundled chainring by version or embeds your uploaded photo. Newly imported SVGs include the original XML and the outlines used for placement. Consider the embedded files and their metadata before sharing a project. Versions 1 and 2 still open. Older outlines remain usable even when the original SVG is unavailable. Zoom, pan and undo history are session settings.
 
 ## Make a template
 
@@ -26,7 +32,7 @@ Use Node.js 24 and pnpm 11. From the repository root, run `pnpm install --frozen
 
 Select a drawing, signature or SVG. Drag its body to move it, a corner to resize it proportionally or the handle above it to rotate it. The opposite corner stays fixed during resizing. Enter **Width** or **Height** in millimetres for precise sizing before rotation. Both dimensions include the strokes. Numeric sizing keeps the layer anchor in place.
 
-**Upload SVG** imports a single recolorable layer. The longest side of the visible artwork starts at 30 mm, regardless of the source page dimensions. Check the size before exporting. The project keeps the outlined geometry. To edit an imported stroke separately, update the original SVG and reimport it.
+**Upload SVG** imports a single recolorable layer. The longest side of the visible artwork starts at 30 mm, regardless of the source page dimensions. Check the size before exporting. To edit an imported stroke separately, update the original SVG and reimport it.
 
 - Use paths, lines, polylines, polygons, rectangles, circles and ellipses. Groups can inherit presentation attributes or simple inline styles. Supported transforms include translate, rotate, scale and matrix.
 - Use unitless coordinates, solid nonzero fills and solid strokes with butt, round or square caps and round or miter joins. Stroke curves are approximated with short line segments. Preview, placement checks and export share these outlines.

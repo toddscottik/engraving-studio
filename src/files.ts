@@ -18,8 +18,10 @@ const customFont = z.object({
     data: z.string(), advance: z.number(), kerning: z.number(), missing: z.boolean(),
   })).max(128),
 })
+const currentVersion = 3
 const project = z.object({
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(currentVersion)]),
+  units: z.literal('mm').optional(),
   template: z.enum(['pass-quest-56-v1', 'photo']),
   design: z.object({
     surface: surfaceSchema.optional(),
@@ -32,16 +34,22 @@ const project = z.object({
         font: z.union([z.enum(fontNames), customFont]).default('Inter'), spacing: z.number().min(-5).max(30).default(0),
         curved: z.boolean(), direction: z.enum(['up', 'down']).default('up'), radius: z.number().min(5).max(1000) }),
       graphic.extend({ type: z.literal('drawing'), lines: z.array(z.array(point).min(1)).min(1), pen: z.number().min(.1).max(8) }),
-      graphic.extend({ type: z.literal('svg'), paths: z.array(z.string().min(1)).min(1) }),
+      // Older files only have outlines. Original XML is archival data, never rendered.
+      graphic.extend({ type: z.literal('svg'), paths: z.array(z.string().min(1)).min(1), sourceSvg: z.string().optional() }),
     ])).refine(rows => new Set(rows.map(r => r.id)).size === rows.length),
   }),
 })
 
-export function openProject(text: string): Design {
-  const { design, version, template } = project.parse(JSON.parse(text))
-  if ((version === 2 && !design.surface) || (template === 'photo') !== !!design.surface?.photo) throw Error('Missing template')
+export class ProjectError extends Error {}
+
+function checkedProject(value: unknown) {
+  const file = project.parse(value)
+  const { design, version, template } = file
+  if (version >= 3 && !file.units) throw new ProjectError('The project is missing its measurement units.')
+  if ((version >= 2 && !design.surface) || (template === 'photo') !== !!design.surface?.photo)
+    throw new ProjectError('The project is missing its template or reference photo.')
   const surface = design.surface ?? exampleSurface
-  frame(surface)
+  try { frame(surface) } catch { throw new ProjectError('The saved calibration points or reference size are invalid.') }
   for (const layer of design.layers) {
     if (layer.type === 'svg') layer.paths.forEach(validatePath)
     if (layer.type === 'text' && typeof layer.font !== 'string') {
@@ -49,12 +57,44 @@ export function openProject(text: string): Design {
       for (const glyph of layer.font.glyphs) if (glyph.data) validatePath(glyph.data)
     }
   }
-  return { ...design, surface }
+  return { ...file, design: { ...design, surface } }
+}
+
+export function openProject(text: string): Design {
+  const data = JSON.parse(text)
+  if (typeof data?.version === 'number' && data.version > currentVersion)
+    throw new ProjectError('This project needs a newer version of Engraving Studio.')
+  return checkedProject(data).design
+}
+
+export function serializeProject(design: Design) {
+  return JSON.stringify(checkedProject({
+    version: currentVersion, units: 'mm', template: design.surface.photo ? 'photo' : 'pass-quest-56-v1', design,
+  }))
 }
 
 export function saveProject(design: Design) {
-  const file = project.parse({ version: 2, template: design.surface.photo ? 'photo' : 'pass-quest-56-v1', design })
-  download('studio.engraving.json', 'application/json', JSON.stringify(file))
+  download('studio.engraving.json', 'application/json', serializeProject(design))
+}
+
+export async function photoSize(src: string) {
+  const image = new Image()
+  image.src = src
+  await image.decode()
+  return { width: image.naturalWidth, height: image.naturalHeight }
+}
+
+export async function readProjectFile(text: string) {
+  const design = openProject(text)
+  const { photo } = design.surface
+  if (photo) {
+    const size = await photoSize(photo.src).catch(() => {
+      throw new ProjectError('The embedded reference photo could not be decoded.')
+    })
+    if (size.width !== photo.width || size.height !== photo.height)
+      throw new ProjectError('The reference photo dimensions do not match the saved template.')
+  }
+  return design
 }
 
 function validatePath(data: string) {

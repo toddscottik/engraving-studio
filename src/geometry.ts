@@ -23,7 +23,7 @@ export type Caption = Base & {
 }
 export type Transform = (Point & { scale?: number }) | Pick<Base, 'rotation'> | Pick<Caption, 'curved' | 'direction' | 'radius'>
 export type Drawing = Base & { type: 'drawing'; lines: Point[][]; pen: number; scale: number; name: string }
-export type Artwork = Base & { type: 'svg'; paths: string[]; name: string; scale: number }
+export type Artwork = Base & { type: 'svg'; paths: string[]; sourceSvg?: string; name: string; scale: number }
 export type Layer = Caption | Drawing | Artwork
 export type Fonts = Record<FontName, Font[]>
 export type Calibration = { fittedCenterPx: number[]; estimatedMmPerPixel: number }

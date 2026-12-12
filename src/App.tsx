@@ -5,7 +5,7 @@ import { AlertCircle, CheckCircle2, ChevronDown, Download, Eye, FolderOpen, Imag
 import template from '../references/chainring/template.json'
 import { Canvas } from './Canvas'
 import { Signature, centered, usePen } from './ink'
-import { artworkSvg, download, openProject, readArtwork, saveProject } from './files'
+import { artworkSvg, download, ProjectError, readProjectFile, readArtwork, saveProject } from './files'
 import { ArtworkImportError } from './svg'
 import { FontPicker, useFontLibrary } from './FontPicker'
 import { measure, polar } from './geometry'
@@ -36,6 +36,7 @@ export function App({ fonts }: { fonts: Fonts }) {
   const narrow = useMediaQuery('(max-width: 900px)')
   const upload = useRef<HTMLInputElement>(null)
   const project = useRef<HTMLInputElement>(null)
+  const [projectSession, setProjectSession] = useState(0)
   const pen = usePen()
   const library = useFontLibrary()
   const tools = useTemplateTools(() => setDrawer(false), () => { setTemplateMode(true); setPreview(false) })
@@ -74,27 +75,38 @@ export function App({ fonts }: { fonts: Fonts }) {
     pen.clear()
     setDrawing(false)
   }
+  function save() {
+    try {
+      saveProject(design)
+      setMessage('')
+    } catch (error) {
+      setMessage(error instanceof ProjectError ? error.message : 'Could not save this project. Your changes are still in the editor.')
+    }
+  }
   async function loadFile(file: File, kind: 'svg' | 'project') {
     try {
       const text = await file.text()
       if (kind === 'project') {
-        const next = openProject(text)
+        const next = await readProjectFile(text)
         const nextArea = engravingArea(next.surface,next.sector)
-        next.layers.forEach(layer => measure(layer, nextArea, fonts))
-        tools.cancel()
-        commit(next, next.layers.at(-1)?.id)
-        setTemplateMode(false)
+        const checked = next.layers.map(layer => measure(layer, nextArea, fonts))
+        const issue = checked.find(m => !m.valid)
+        tools.resetForSurface(next.surface)
+        commit(next, issue?.layer.id ?? next.layers.at(-1)?.id)
+        setProjectSession(n => n + 1)
+        setTransform(null)
+        setTemplateMode(!next.layers.length)
         setPreview(false)
         setMessage('')
       } else {
-        const graphic = { ...placement(), type: 'svg' as const, name: file.name, paths: readArtwork(text), scale: 1 }
+        const graphic = { ...placement(), type: 'svg' as const, name: file.name, paths: readArtwork(text), sourceSvg: text, scale: 1 }
         measure(graphic, area, fonts)
         add(graphic)
       }
     } catch (error) {
-      setMessage(error instanceof ArtworkImportError ? error.message :
+      setMessage(error instanceof ArtworkImportError || error instanceof ProjectError ? error.message :
         kind === 'svg' ? 'Could not read the SVG geometry. Check the paths and try again.' :
-        'Choose an Engraving Studio project saved by this version.')
+        'Could not open this project. Choose a valid .engraving.json file.')
     }
   }
   const actionList = [
@@ -110,7 +122,7 @@ export function App({ fonts }: { fonts: Fonts }) {
       <h2>Freehand drawing</h2>
       <Field label="Stroke width" value={strokeWidth} min={.1} max={8} change={setStrokeWidth}/>
       <p>Draw directly on the item. Finish to group your strokes as one layer.</p>
-    </> : item ? <div key={item.id}>
+    </> : item ? <div key={projectSession + ':' + item.id}>
       {item.type === 'text' ? <>
         <FontPicker layer={item} library={library} patch={patch}/>
         <div className="fields">
@@ -182,7 +194,8 @@ export function App({ fonts }: { fonts: Fonts }) {
           <Menu.Dropdown>
             <Menu.Item leftSection={<ImagePlus/>} onClick={tools.open}>New from photo</Menu.Item>
             <Menu.Item leftSection={<FolderOpen/>} onClick={() => project.current?.click()}>Open project</Menu.Item>
-            <Menu.Item leftSection={<Save/>} onClick={() => saveProject(design)}>Save project</Menu.Item>
+            <Menu.Item leftSection={<Save/>} disabled={!!tools.draft || !!transform} onClick={save}>Save project</Menu.Item>
+            {tools.draft && <Menu.Label>Finish or cancel the current marking to save.</Menu.Label>}
           </Menu.Dropdown>
         </Menu>
         <Button size="sm" variant="default" disabled={drawing || templateMode || (!layers.length && !preview)} leftSection={<Eye/>}
@@ -225,7 +238,7 @@ export function App({ fonts }: { fonts: Fonts }) {
         <div className="topline"><div><h1>{surface.photo?.name ?? 'Aero chainring'}</h1><p>{surface.photo ? view.scaled ? 'Calibrated photo' : 'Draft · Scale required' : 'PASS QUEST · 56T · Front face'}</p></div>
           {narrow && <Button variant="default" size="xs" leftSection={<PanelRight/>} onClick={() => setDrawer(true)}>Inspector</Button>}
         </div>
-        <Canvas key={surface.photo?.name + JSON.stringify(surface.reference)} {...{ surface, tools, measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select }}
+        <Canvas key={JSON.stringify([projectSession, surface.photo?.name, surface.reference])} {...{ surface, tools, measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select }}
           area={area.pathData} onTransform={(p, done) => {
             if (done && p) patch(p)
             setTransform(done ? null : p)

@@ -6,6 +6,7 @@ import { areaSize, exampleSurface, frame, reproject, sizedShape, type Shape, typ
 import example from '../references/chainring/template.json'
 import { initialSector, useEditor } from './store'
 import { Field } from './Field'
+import { photoSize } from './files'
 
 import { moveCorner, updateSize, validShape } from './templateGeometry'
 import { useTemplateDrag, withShape, type Draft } from './useTemplateDrag'
@@ -74,10 +75,7 @@ async function loadPhoto(file: File) {
     reader.onerror = reject
     reader.readAsDataURL(file)
   })
-  const image = new Image()
-  image.src = src
-  await image.decode()
-  return { src, name: file.name, width: image.naturalWidth, height: image.naturalHeight }
+  return { src, name: file.name, ...await photoSize(src) }
 }
 
 export function useTemplateTools(closeDrawer: () => void, showTemplate: () => void) {
@@ -109,6 +107,12 @@ export function useTemplateTools(closeDrawer: () => void, showTemplate: () => vo
     if (active >= 0) activeRow.current?.scrollIntoView({ block:'nearest' })
   },[active])
   function cancel() { gesture.reset(); setError(''); setDraft(null) }
+  function resetForSurface(next: Surface) {
+    cancel()
+    setSelection({ region:-1, corner:0 })
+    setMethod(next.reference?.pixels.length === 4 ? 'Diameter' : 'Distance')
+    setMm(next.reference?.mm ?? '')
+  }
   function change(patch: Partial<Surface>) {
     commit({ ...design, surface: { ...surface, ...patch } })
     cancel()
@@ -117,10 +121,9 @@ export function useTemplateTools(closeDrawer: () => void, showTemplate: () => vo
     showTemplate()
     try {
       const photo = await loadPhoto(file)
-      commit({ layers: [], surface: { ...exampleSurface, photo, boundary: null }, sector: initialSector })
-      setMm('')
-      select(-1)
-      cancel()
+      const next = { ...exampleSurface, photo, boundary: null }
+      commit({ layers: [], surface: next, sector: initialSector })
+      resetForSurface(next)
     } catch { setError('Open a valid PNG, JPEG or WebP photo.') }
   }
   function start(mode: Draft['mode'], exclusion?: number) {
@@ -184,7 +187,8 @@ export function useTemplateTools(closeDrawer: () => void, showTemplate: () => vo
     <div className="tools">
       <button disabled={!!draft} onClick={() => upload.current?.click()}><ImagePlus/>Load photo</button>
       {surface.photo && <button disabled={!!draft} onClick={() => {
-        commit({ ...design, surface: exampleSurface, sector: initialSector, layers: [] }); cancel()
+        commit({ ...design, surface: exampleSurface, sector: initialSector, layers: [] })
+        resetForSurface(exampleSurface)
       }}>Use example</button>}
     </div>
     {!draft && <div className="template-summary">
@@ -277,7 +281,7 @@ export function useTemplateTools(closeDrawer: () => void, showTemplate: () => vo
     <p>Clearance applies around the area and every exclusion.</p>
     </fieldset>
   </>
-  return { draft, cancel, input, library, inspector, open: () => upload.current?.click(),
+  return { draft, cancel, resetForSurface, input, library, inspector, open: () => upload.current?.click(),
     finishPolygon: () => {
       if (draft?.mode === 'Polygon' && draft.points.length >= 3) finishPoints(draft)
     },
