@@ -47,18 +47,46 @@ aside { padding: 23px 20px; overflow-y: auto }
 .topline > div { min-width: 0 }
 .topline h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .topline button { flex-shrink: 0 }
-.shape-tools, .draft-controls { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px }
-.shape-tools .tools { margin-top: 10px }
+.template-summary, .draft-controls { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px }
+.template-summary h2, .draft-controls h2 { margin-bottom: 8px }
+.template-summary p:last-child { margin-top: 14px }
+.calibration { margin: 18px 0 4px }
+.calibration summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer }
+.calibration summary::-webkit-details-marker { display: none }
+.calibration[open] summary { margin-bottom: 6px }
+.calibration[open] summary svg { transform: rotate(180deg) }
+.calibration[open] { margin-bottom: 10px }
+.area-shapes { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; margin: 10px 0 12px }
+.area-shapes button { display: flex; align-items: center; gap: 7px; padding: 8px 10px; font-size: 13px; font-weight: 500; border: 1px solid var(--line); border-radius: 6px }
+.area-shapes button:last-child { grid-column: 1/-1 }
+.area-shapes button:nth-child(2) svg { transform: scaleY(.68) }
+.area-shapes button:hover { background: var(--wash) }
+.area-shapes button[aria-pressed=true] { border-color: #438dcd; background: #e7f2fc; color: var(--accent) }
+.shape-fields { min-width: 0; border: 0; padding: 0; margin: 0 }
+.shape-fields .draft-actions { gap: 4px }
+.shape-fields .draft-actions button { padding-inline: 9px }
 .cutout, .draft-actions { display: flex; align-items: center; gap: 6px }
 .draft-actions { margin-top: 12px; flex-wrap: wrap }
-.cancel-points, .cutout button:last-child { padding: 4px; display: flex }
-.edit-shape { display: block; flex: 1; text-align: left; padding: 7px 0; color: var(--accent) }
+.exclusion { margin-top: 8px; border-block-end: 1px solid var(--line); padding-bottom: 4px }
+.exclusion[data-selected=true] .cutout { background: #fff3e9; border-radius: 6px; margin-bottom: 7px }
+.cutout button:last-child { padding: 6px; display: flex }
+.edit-shape { display: flex; align-items: center; gap: 6px; flex: 1; text-align: left; padding: 7px; color: var(--ink); font-weight: 500 }
+.edit-shape[aria-expanded=false] svg { transform: rotate(-90deg) }
+.edit-shape[aria-expanded=true] { color: #983b17 }
+.exclusion .mantine-NumberInput-label { font-size: 12px }
 .edit-shape:hover { text-decoration: underline }
 .clearance { margin: 14px 0 6px }
-.stage [data-vertex] { cursor: pointer }
+.selecting [data-region], .stage [data-grip] { cursor: move }
+.selecting [data-grip="ne"], .selecting [data-grip="sw"] { cursor: nesw-resize }
+.selecting [data-grip="nw"], .selecting [data-grip="se"] { cursor: nwse-resize }
+.selecting [data-grip="n"], .selecting [data-grip="s"] { cursor: ns-resize }
+.selecting [data-grip="e"], .selecting [data-grip="w"] { cursor: ew-resize }
 .topline p { margin-top: 3px }
 .work { position: relative; flex: 1; background: white; border: 1px solid var(--line); border-radius: 6px; overflow: hidden }
 .stage { position: absolute; inset: 5px 0 53px }
+.stage [data-redraw] { cursor: crosshair }
+.drag-measurement { position: absolute; transform: translate(-50%,-50%); pointer-events: none; background: #152b3bee; color: white; border-radius: 6px; padding: 6px 10px; text-align: center; font-size: 12px; line-height: 1.5; white-space: pre }
+.drag-measurement span { display: block; color: #d3e6fb; font-size: 11px }
 .stage > svg, .pad { width: 100%; height: 100%; touch-action: none; user-select: none; display: block }
 .drawing, .pad { cursor: crosshair }
 .hand, .selecting [data-layer] { cursor: grab }
@@ -114,9 +142,8 @@ dd { text-align: right; margin: 0 }
   main { height: calc(100dvh - 56px); display: flex; flex-direction: column }
   .library { border: 0; padding: 10px 16px; flex-shrink: 0 }
   .library > h2, .layer-heading { display: none }
-  .shape-tools, .draft-controls { padding: 0; margin-top: 6px; border: 0 }
-  .shape-tools .tools { display: flex; overflow: auto; margin-top: 6px }
-  .shape-tools button { flex-shrink: 0 }
+  .template-summary, .draft-controls h2 { display: none }
+  .draft-controls { padding: 0; margin-top: 6px; border: 0 }
   .tools { grid-template-columns: repeat(auto-fit,minmax(130px,1fr)) }
   .tools button { justify-content: center; font-size: 13px; padding: 0 3px; gap: 6px }
   .layers { display: flex; overflow: auto; margin-top: 5px }

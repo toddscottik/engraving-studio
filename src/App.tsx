@@ -38,8 +38,8 @@ export function App({ fonts }: { fonts: Fonts }) {
   const pen = usePen()
   const library = useFontLibrary()
   const tools = useTemplateTools(() => setDrawer(false), () => { setTemplateMode(true); setPreview(false) })
-  const area = useMemo(() => engravingArea(surface,sector), [surface,sector])
-  const placed = useMemo(() => layers.map(layer => measure(layer, area, fonts)), [layers, area, fonts])
+  const area = useMemo(() => engravingArea(tools.surface,tools.sector), [tools.surface,tools.sector])
+  const placed = useMemo(() => templateMode ? [] : layers.map(layer => measure(layer, area, fonts)), [layers, area, fonts,templateMode])
   const measured = transform ? placed.map(m => m.layer.id === selected
     ? measure({ ...m.layer, ...transform }, area, fonts) : m) : placed
   const active = measured.find(m => m.layer.id === selected)
@@ -102,7 +102,7 @@ export function App({ fonts }: { fonts: Fonts }) {
   ]
   const inspector = <>
     <SegmentedControl fullWidth data={['Artwork','Template']} value={templateMode ? 'Template' : 'Artwork'}
-      disabled={drawing} onChange={tab => { tools.cancel(); setTemplateMode(tab === 'Template'); setPreview(false); setDrawer(false) }}/>
+      disabled={drawing} onChange={tab => { tools.cancel(); setTemplateMode(tab === 'Template'); setPreview(false) }}/>
     {templateMode ? tools.inspector : drawing ? <>
       <h2>Freehand drawing</h2>
       <Field label="Stroke width" value={strokeWidth} min={.1} max={8} change={setStrokeWidth}/>

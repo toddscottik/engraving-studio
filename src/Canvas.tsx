@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { useElementSize } from '@mantine/hooks'
 import { Minus, Plus, Scan, Hand, MousePointer2 } from 'lucide-react'
-import { frame, markedSector, shapePath, type Surface } from './surface'
+import { frame, type Surface } from './surface'
+import { TemplateOverlay, TemplateReadout } from './TemplateOverlay'
 import type { useTemplateTools } from './TemplateTools'
 import photo from '../references/chainring/reference.png'
-import { bendBy, penPath, sectorPath } from './geometry'
+import { bendBy, penPath } from './geometry'
 import type { Caption, Layer, Measured, Point, Transform } from './geometry'
 import { pointer, type usePen } from './ink'
 
@@ -26,7 +27,7 @@ type Props = {
 }
 type Drag = {
   pointerId: number
-  operation: 'pan' | 'move' | 'rotate' | 'bend'
+  operation: 'template' | 'pan' | 'move' | 'rotate' | 'bend'
   start: Point
   layer?: Layer
   changes?: Transform
@@ -83,25 +84,29 @@ export function Canvas(props: Props) {
   const { surface, tools } = props
   const { width,height,offset,points:holes,diameter } = frame(surface)
   const draft = templateMode ? tools.draft : null
-  const marked = draft?.mode === 'Sector' && markedSector(draft.points)
+  const polygon = draft?.mode === 'Polygon' ? draft : null
+  const [hover, setHover] = useState<{ points: Point[]; point: Point } | null>(null)
+  const replacingArea = polygon && polygon.exclusion === undefined && polygon.points.length > 0
   const [zoom, setZoom] = useState(1)
   const [center, setCenter] = useState({ x: 0, y: 0 })
   const [pan, setPan] = useState(false)
+  const marking = !!draft
+  useEffect(() => { if (marking) setPan(false) }, [marking])
   const drag = useRef<Drag | null>(null)
   const span = (surface.photo || surface.reference ? Math.max(width,height)*1.04 : 257) / zoom
   const origin = surface.photo || surface.reference ? { x:offset.x+width/2, y:offset.y+height/2 } : { x:0,y:0 }
-  const hand = (pan || preview || templateMode) && !drawing
+  const hand = (pan || preview) && !drawing
   const showGuides = !preview && (guides || drawing || templateMode)
   const active = measured.find(m => m.layer.id === selected)
   const stage = useElementSize<HTMLDivElement>()
   const unit = span / (Math.min(stage.width, stage.height) || 600)
   function begin(e: PointerEvent<SVGSVGElement>) {
     if (e.button !== 0 || drag.current) return
+    setHover(null)
     const target = e.target as Element
-    if (draft && !pan) {
-      const index = target.closest('[data-vertex]')?.getAttribute('data-vertex')
-      if (index && draft.replace === undefined) tools.replace(Number(index))
-      else tools.pick(pointer(e))
+    if (templateMode && !pan && tools.gesture.begin(target,pointer(e),unit)) {
+      drag.current = { pointerId:e.pointerId, operation:'template', start:pointer(e) }
+      e.currentTarget.setPointerCapture(e.pointerId)
       return
     }
     const id = target.closest('[data-layer]')?.getAttribute('data-layer')
@@ -114,8 +119,16 @@ export function Canvas(props: Props) {
   }
   function move(e: PointerEvent<SVGSVGElement>) {
     const d = drag.current
+    if (!d && polygon?.points.length && !pan && e.pointerType !== 'touch') {
+      const point = pointer(e)
+      const inside = point.x >= offset.x && point.x <= offset.x + width &&
+        point.y >= offset.y && point.y <= offset.y + height
+      setHover(inside && !(e.target as Element).closest('[data-grip]') ? { points:polygon.points, point } : null)
+      return
+    }
     if (!d || d.pointerId !== e.pointerId) return
     const p = pointer(e)
+    if (d.operation === 'template') return tools.gesture.update(p,false)
     const dx = p.x - d.start.x, dy = p.y - d.start.y
     const { layer } = d
     if (d.operation === 'pan' || !layer) {
@@ -136,14 +149,18 @@ export function Canvas(props: Props) {
   }
   function finish(e: PointerEvent<SVGSVGElement>) {
     if (drag.current?.pointerId !== e.pointerId) return
+    if (drag.current.operation === 'template') tools.gesture.finish(pointer(e),e.type !== 'pointerup')
     if (drag.current.changes) onTransform(e.type === 'pointerup' ? drag.current.changes : null, true)
     drag.current = null
   }
   function fit() { setZoom(1); setCenter({ x: 0, y: 0 }); setPan(false) }
-  const controls = { onPointerDown: begin, onPointerMove: move, onPointerUp: finish, onLostPointerCapture: finish }
+  const controls = { onPointerDown: begin, onPointerMove: move, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish }
   return <section className="work">
     <div className="stage" ref={stage.ref}>
       <svg className={drawing || (draft && !pan) ? 'drawing' : hand ? 'hand' : 'selecting'} aria-label="Engraving canvas"
+        onPointerLeave={() => setHover(null)}
+        onDoubleClick={polygon && !pan ? tools.finishPolygon : undefined}
+        data-redraw={templateMode && surface.boundary && surface.boundary.kind !== 'Polygon' && !pan ? true : undefined}
         viewBox={[center.x + origin.x - span / 2, center.y + origin.y - span / 2, span, span].join(' ')}
         {...(drawing ? pen.events : controls)}>
         <defs>
@@ -163,25 +180,17 @@ export function Canvas(props: Props) {
         </defs>
         <image href={surface.photo?.src ?? photo} x={offset.x} y={offset.y} width={width} height={height} />
         {showGuides && <g pointerEvents="none">
-          <path d={area} fill="#60afff" fillOpacity=".095" stroke="#64b1fa" strokeWidth={1.2*unit}/>
+          {!replacingArea && <path d={area} fill="#60afff" fillOpacity=".095" stroke="#64b1fa" strokeWidth={1.2*unit}/>}
           {templateMode && diameter && <circle r={diameter / 2} fill="none" stroke="#4991ce" strokeWidth={unit} strokeDasharray={4*unit}/>}
           {templateMode && holes.length === 2 && <line x1={holes[0].x} x2={holes[1].x} y1={holes[0].y} y2={holes[1].y} stroke="#3183ce" strokeWidth={unit}/>}
-          {templateMode && surface.exclusions.map((shape,i) =>
-            <path key={i} data-exclusion={i} d={shapePath(shape).pathData} stroke="#dd572a" strokeWidth={1.4*unit} fill="#f9733630"/> )}
           {holes.map((p, i) => <g key={i} data-hole={i} transform={`translate(${p.x} ${p.y}) scale(${unit * 3})`}>
             <circle r="1.25" fill="white" stroke="#4285bd" strokeWidth=".4"/>
             <circle r=".45" fill="#246fae"/>
           </g>)}
           <path data-origin="" d="M-2.6 0H2.6 M0 -2.6V2.6" stroke="#347ab2" strokeWidth=".42" transform={`scale(${unit * 3})`}/>
         </g>}
-        {draft && <g>
-          {draft.mode === 'Sector' && marked && <path d={sectorPath(marked).pathData} stroke="#168e84" strokeWidth={2*unit} fill="#18c6b126"/>}
-          {draft.points.length >= 2 && draft.mode !== 'Sector' && (draft.mode === 'Distance' || draft.mode === 'Diameter' || draft.mode === 'Polygon'
-            ? <polyline points={draft.points.map(p => [p.x,p.y].join(',')).join(' ')} stroke="#1b9e91" strokeWidth={2*unit} fill="none"/>
-            : <path d={shapePath({ kind:draft.mode, points:draft.points }).pathData} fill="#18c6b126" stroke="#168e84" strokeWidth={2*unit}/>)}
-          {draft.points.map((p,i) => <circle key={i} data-vertex={i} cx={p.x} cy={p.y} r={6*unit}
-            stroke="#148a80" strokeWidth={2*unit} fill={draft.replace === i ? '#147d74' : 'white'}><title>Click to move point {i+1}</title></circle>)}
-        </g>}
+        {templateMode && <TemplateOverlay tools={tools} unit={unit}
+          cursor={hover && hover.points === polygon?.points && !pan ? hover.point : undefined}/>}
         {!templateMode && <g filter={preview ? 'url(#etched)' : undefined}>
           {measured.map(({ layer, paths, outside }) =>
             <g key={layer.id} data-layer={layer.id} fill={layer.color}>
@@ -193,12 +202,14 @@ export function Canvas(props: Props) {
             <path d={penPath(line, strokeWidth)} fill="url(#overflow)" mask="url(#excess)"/>
           </g>)}
         </g>}
-        {active && !hand && !drawing && <Selection measured={active} unit={unit}/>}
+        {active && !templateMode && !hand && !drawing && <Selection measured={active} unit={unit}/>}
       </svg>
+      {templateMode && tools.gesture.preview && <TemplateReadout tools={tools} unit={unit}
+        origin={{ x:origin.x+center.x, y:origin.y+center.y }}/>}
     </div>
     <div className="viewport">
-      {!drawing && (!templateMode || draft) && !preview && <>
-        <button aria-label={draft ? 'Mark points' : 'Select artwork'} aria-pressed={!pan} onClick={() => setPan(false)}><MousePointer2/></button>
+      {!drawing && !preview && <>
+        <button aria-label={draft ? 'Draw shape' : templateMode ? 'Select shape' : 'Select artwork'} aria-pressed={!pan} onClick={() => setPan(false)}><MousePointer2/></button>
         <button aria-label="Pan view" aria-pressed={pan} onClick={() => setPan(true)}><Hand/></button><i/>
       </>}
       <button aria-label="Zoom out" disabled={zoom <= .5} onClick={() => setZoom(Math.max(.5, zoom - .25))}><Minus/></button>

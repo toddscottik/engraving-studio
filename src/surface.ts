@@ -28,16 +28,7 @@ export type Reference = z.infer<typeof reference>
 export const exampleSurface: Surface = { exclusions: [], clearance: 0 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
-export function markedSector(points: Point[]): Sector | undefined {
-  if (points.length !== 3) return
-  const [a,b,c] = points
-  const radius = (p: Point) => Math.round(Math.hypot(p.x,p.y)*100)/100
-  const angle = (p: Point) => Math.atan2(p.x,-p.y)*180/Math.PI
-  const inner = radius(a), outer = radius(b)
-  const sweep = Math.round(((angle(c)-angle(b)+360)%360)*100)/100
-  if (inner < .1 || outer-inner < .1 - 1e-8 || outer > 10000 || sweep < 1 || !radius(c)) return
-  return { inner, outer, sweep, angle: Math.round(((angle(b)+sweep/2+540)%360-180)*100)/100 }
-}
+
 export function calibrate({ pixels, mm }: Reference, width: number, height: number) {
   if (pixels.some((p,i) => p.x < 0 || p.y < 0 || p.x > width || p.y > height ||
     pixels.slice(0,i).some(q => distance(p,q) < 1))) throw Error('Pick distinct points inside the photo.')
@@ -86,6 +77,23 @@ export function shapePath({ kind, points }: Shape) {
   if (kind === 'Circle') return new paper.Path.Circle(a, a.getDistance(b))
   const box = new paper.Rectangle(a,b)
   return kind === 'Rectangle' ? new paper.Path.Rectangle(box) : new paper.Path.Ellipse(box)
+}
+
+export type AreaSize = Point & { width: number; height: number }
+
+// Keep the same two defining points as the canvas tools, even when the
+// original corners were drawn from bottom right to top left.
+export function areaSize(shape: Shape): AreaSize {
+  const { center, width, height } = shapePath(shape).bounds
+  return { x: center.x, y: center.y, width, height }
+}
+
+export function sizedShape(kind: 'Rectangle' | 'Ellipse' | 'Circle', size: AreaSize): Shape {
+  const { x, y, width, height } = size
+  const points = kind === 'Circle'
+    ? [{ x, y }, { x: x + width / 2, y }]
+    : [{ x: x - width / 2, y: y - height / 2 }, { x: x + width / 2, y: y + height / 2 }]
+  return { kind, points }
 }
 
 export function photoRect(s: Surface) {
