@@ -48,7 +48,7 @@ export function sectorPath({ inner, outer, angle, sweep }: Sector) {
   const end = angle + sweep / 2
   // Short arcs keep the cubic approximation close to a circle in physical units.
   const count = Math.ceil(sweep / 30)
-  const path = new paper.Path()
+  let path = new paper.Path()
   function arc(radius: number, from: number, to: number) {
     const step = (to - from) / count
     path.add(new paper.Point(polar(radius, from)))
@@ -58,6 +58,15 @@ export function sectorPath({ inner, outer, angle, sweep }: Sector) {
     }
   }
   arc(outer, start, end)
+  if (sweep === 360) {
+    // Two closed contours avoid an artificial radial edge during insetting.
+    path.closePath()
+    const outside = path
+    path = new paper.Path()
+    arc(inner, end, start)
+    path.closePath()
+    return new paper.CompoundPath({ children: [outside, path] })
+  }
   arc(inner, end, start)
   path.closePath()
   return path

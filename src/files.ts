@@ -1,10 +1,10 @@
 import paper from 'paper'
 import { z } from 'zod'
-import template from '../references/chainring/template.json' with { type: 'json' }
+import { exampleSurface, frame, surfaceSchema, type Surface } from './surface.ts'
 import type { Design } from './store'
 import { fontNames, type Measured } from './geometry.ts'
 
-const coordinate = z.number().min(-1000).max(1000)
+const coordinate = z.number()
 const point = z.object({ x: coordinate, y: coordinate })
 const base = point.extend({
   id: z.string().min(1), rotation: z.number().min(-360).max(360),
@@ -19,11 +19,12 @@ const customFont = z.object({
   })).max(128),
 })
 const project = z.object({
-  version: z.literal(1),
-  template: z.literal('pass-quest-56-v1'),
+  version: z.union([z.literal(1), z.literal(2)]),
+  template: z.enum(['pass-quest-56-v1', 'photo']),
   design: z.object({
+    surface: surfaceSchema.optional(),
     sector: z.object({
-      inner: z.number().min(1), outer: z.number().max(116),
+      inner: z.number().min(.1), outer: z.number().max(10000),
       angle: z.number().min(-180).max(180), sweep: z.number().min(1).max(360),
     }).refine(s => s.outer - s.inner >= .1 - 1e-8),
     layers: z.array(z.discriminatedUnion('type', [
@@ -37,7 +38,10 @@ const project = z.object({
 })
 
 export function openProject(text: string): Design {
-  const { design } = project.parse(JSON.parse(text))
+  const { design, version, template } = project.parse(JSON.parse(text))
+  if ((version === 2 && !design.surface) || (template === 'photo') !== !!design.surface?.photo) throw Error('Missing template')
+  const surface = design.surface ?? exampleSurface
+  frame(surface)
   for (const layer of design.layers) {
     if (layer.type === 'svg') layer.paths.forEach(validatePath)
     if (layer.type === 'text' && typeof layer.font !== 'string') {
@@ -45,12 +49,12 @@ export function openProject(text: string): Design {
       for (const glyph of layer.font.glyphs) if (glyph.data) validatePath(glyph.data)
     }
   }
-  return design
+  return { ...design, surface }
 }
 
 export function saveProject(design: Design) {
-  const file = project.parse({ version: 1, template: 'pass-quest-56-v1', design })
-  download('chainring.engraving.json', 'application/json', JSON.stringify(file))
+  const file = project.parse({ version: 2, template: design.surface.photo ? 'photo' : 'pass-quest-56-v1', design })
+  download('studio.engraving.json', 'application/json', JSON.stringify(file))
 }
 
 function validatePath(data: string) {
@@ -79,11 +83,10 @@ export function readArtwork(source: string) {
   return shapes.map(shape => shape.pathData)
 }
 
-export function artworkSvg(measured: Measured[]) {
+export function artworkSvg(measured: Measured[], surface: Surface = exampleSurface) {
   if (!measured.length || measured.some(m => !m.valid)) throw Error('Invalid placement')
-  const { imageSizePx, calibration } = template
-  const [w, h] = imageSizePx.map(px => px * calibration.estimatedMmPerPixel)
-  const [x, y] = calibration.fittedCenterPx.map(px => -px * calibration.estimatedMmPerPixel)
+  const { width: w, height: h, offset: {x,y}, scaled } = frame(surface)
+  if (!scaled || surface.boundary === null) throw Error('Set the photo scale and area before exporting')
   const paths = measured.flatMap(m => m.paths.map(d => '<path d="' + d + '"/>'))
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + 'mm" height="' + h +
     'mm" viewBox="' + [x, y, w, h].join(' ') + '">\n' + paths.join('\n') + '\n</svg>'

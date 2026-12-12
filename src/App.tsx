@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Button, Checkbox, ColorInput, Drawer, Menu, NumberInput, SegmentedControl } from '@mantine/core'
+import { Button, Checkbox, ColorInput, Drawer, Menu, SegmentedControl } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { AlertCircle, CheckCircle2, ChevronDown, Download, Eye, FolderOpen, ImagePlus, PanelRight, Pencil, Redo2, Save, Signature as Sign, Type, X, Undo2, Upload } from 'lucide-react'
 import template from '../references/chainring/template.json'
@@ -7,30 +7,22 @@ import { Canvas } from './Canvas'
 import { Signature, centered, usePen } from './ink'
 import { artworkSvg, download, openProject, readArtwork, saveProject } from './files'
 import { FontPicker, useFontLibrary } from './FontPicker'
-import { measure, polar, sectorPath } from './geometry'
+import { measure, polar } from './geometry'
 import type { Fonts, Layer, Transform } from './geometry'
-import { colors, initialSector, useEditor } from './store'
+import { colors, useEditor } from './store'
 
-type FieldProps = { label: string; value: number; change: (n: number) => void; min?: number; max?: number; suffix?: string }
-
-function Field({ label, value, change, min = -150, max = 150, suffix = ' mm' }: FieldProps) {
-  const [draft, setDraft] = useState<number | string | null>(null)
-  function apply(n: number | string | null) {
-    if (typeof n === 'number' && n !== value) change(Math.min(max, Math.max(min, n)))
-    setDraft(null)
-  }
-  return <NumberInput label={label} size="sm" min={min} max={max} suffix={suffix}
-    step={suffix === '°' ? 1 : .1} decimalScale={2} value={draft ?? +value.toFixed(2)}
-    onChange={v => { setDraft(v); if (typeof v === 'number' && v >= min && v <= max) change(v) }}
-    onBlur={() => apply(draft)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}/>
-}
+import { Field } from './Field'
+import { engravingArea, frame } from './surface'
+import { useTemplateTools } from './TemplateTools'
 
 const title = (layer: Layer) => layer.type === 'text' ? layer.text || 'Empty caption' : layer.name
 const toolIcons = { text: Type, drawing: Pencil, svg: ImagePlus }
 
 export function App({ fonts }: { fonts: Fonts }) {
   const { design, selected, select, commit, undo, redo, past, future } = useEditor()
-  const { layers, sector } = design
+  const { layers, sector, surface } = design
+  const view = frame(surface)
+  const ready = view.scaled && surface.boundary !== null
   const [transform, setTransform] = useState<Transform | null>(null)
   const [templateMode, setTemplateMode] = useState(false)
   const [guides, setGuides] = useState(true)
@@ -45,20 +37,18 @@ export function App({ fonts }: { fonts: Fonts }) {
   const project = useRef<HTMLInputElement>(null)
   const pen = usePen()
   const library = useFontLibrary()
-  const area = useMemo(() => sectorPath(sector), [sector])
+  const tools = useTemplateTools(() => setDrawer(false), () => { setTemplateMode(true); setPreview(false) })
+  const area = useMemo(() => engravingArea(surface,sector), [surface,sector])
   const placed = useMemo(() => layers.map(layer => measure(layer, area, fonts)), [layers, area, fonts])
   const measured = transform ? placed.map(m => m.layer.id === selected
     ? measure({ ...m.layer, ...transform }, area, fonts) : m) : placed
   const active = measured.find(m => m.layer.id === selected)
   const item = active?.layer
   const invalid = measured.find(m => !m.valid)
-  const allowed = !!layers.length && !invalid && !drawing && !templateMode && !transform
+  const allowed = ready && !area.isEmpty() && !!layers.length && !invalid && !drawing && !templateMode && !transform
   function patch(changes: Partial<Layer>) {
     const next = layers.map(layer => layer.id === selected ? { ...layer, ...changes } as Layer : layer)
     commit({ ...design, layers: next })
-  }
-  function changeSector(changes: Partial<typeof sector>) {
-    commit({ ...design, sector: { ...sector, ...changes } })
   }
   function add(layer: Layer) {
     const current = useEditor.getState().design
@@ -67,7 +57,8 @@ export function App({ fonts }: { fonts: Fonts }) {
     setMessage('')
   }
   function placement() {
-    return { ...polar((sector.inner + sector.outer) / 2, sector.angle),
+    return { ...(surface.boundary === undefined ? polar((sector.inner + sector.outer) / 2, sector.angle)
+      : { x: area.bounds.center.x, y: area.bounds.center.y }),
       id: crypto.randomUUID(), rotation: 0, color: colors[0] }
   }
   function addText() {
@@ -86,8 +77,9 @@ export function App({ fonts }: { fonts: Fonts }) {
       const text = await file.text()
       if (kind === 'project') {
         const next = openProject(text)
-        const nextArea = sectorPath(next.sector)
+        const nextArea = engravingArea(next.surface,next.sector)
         next.layers.forEach(layer => measure(layer, nextArea, fonts))
+        tools.cancel()
         commit(next, next.layers.at(-1)?.id)
         setTemplateMode(false)
         setPreview(false)
@@ -99,7 +91,7 @@ export function App({ fonts }: { fonts: Fonts }) {
       }
     } catch {
       setMessage(kind === 'svg' ? 'Use an SVG with filled paths. Outline strokes and flatten transforms first.' :
-        'Choose an Engraving Studio chainring project saved by this version.')
+        'Choose an Engraving Studio project saved by this version.')
     }
   }
   const actionList = [
@@ -110,21 +102,8 @@ export function App({ fonts }: { fonts: Fonts }) {
   ]
   const inspector = <>
     <SegmentedControl fullWidth data={['Artwork','Template']} value={templateMode ? 'Template' : 'Artwork'}
-      disabled={drawing} onChange={tab => { setTemplateMode(tab === 'Template'); setPreview(false) }}/>
-    {templateMode ? <>
-      <h2>Engraving area</h2>
-      <p>Set the band’s inner and outer edges, then choose its position and how far it wraps around the center.</p>
-      <div className="fields">
-        <Field label="Inner radius" value={sector.inner} min={1} max={sector.outer - .1} change={inner => changeSector({inner})}/>
-        <Field label="Outer radius" value={sector.outer} min={sector.inner + .1} max={116} change={outer => changeSector({outer})}/>
-        <Field label="Rotation" value={sector.angle} min={-180} max={180} suffix="°" change={angle => changeSector({angle})}/>
-        <Field label="Sweep" value={sector.sweep} min={1} max={360} suffix="°" change={sweep => changeSector({sweep})}/>
-      </div>
-      <Button variant="default" size="xs" onClick={() => changeSector(initialSector)}>Reset sector</Button>
-      <h2>Photo calibration</h2>
-      <dl><dt>Image scale</dt><dd>{calibration.estimatedMmPerPixel} mm/px</dd></dl>
-      <p>Reference points set the center and scale. Check the fit against the actual item.</p>
-    </> : drawing ? <>
+      disabled={drawing} onChange={tab => { tools.cancel(); setTemplateMode(tab === 'Template'); setPreview(false); setDrawer(false) }}/>
+    {templateMode ? tools.inspector : drawing ? <>
       <h2>Freehand drawing</h2>
       <Field label="Stroke width" value={strokeWidth} min={.1} max={8} change={setStrokeWidth}/>
       <p>Draw directly on the item. Finish to group your strokes as one layer.</p>
@@ -167,7 +146,9 @@ export function App({ fonts }: { fonts: Fonts }) {
       <Field label="Rotation" suffix="°" min={-360} max={360} value={item.rotation} change={rotation => patch({rotation})}/>
     </div> : <p>Add text, draw on the face, or upload an SVG to begin.</p>}
   </>
-  const fitStatus = !templateMode && !drawing && item && (
+  const fitStatus = !ready || area.isEmpty() ? <div className="status warning" role="status">
+    <AlertCircle/>{!view.scaled ? 'Unscaled draft' : surface.boundary === null ? 'Mark an engraving area' : 'No usable area left'}
+  </div> : !templateMode && !drawing && item && (
     <div className={invalid ? 'status warning' : 'status'} role="status">
       {invalid ? <AlertCircle/> : <CheckCircle2/>}
       {invalid ? invalid.error || (invalid.layer.id === selected ? 'Crosses the engraving boundary' : title(invalid.layer)+' crosses the boundary') : 'Inside engraving area'}
@@ -182,13 +163,14 @@ export function App({ fonts }: { fonts: Fonts }) {
         </svg>Engraving Studio
       </div>
       <div className="history">
-        <button aria-label="Undo" disabled={!past.length || drawing} onClick={undo}><Undo2/></button>
-        <button aria-label="Redo" disabled={!future.length || drawing} onClick={redo}><Redo2/></button>
+        <button aria-label="Undo" disabled={!past.length || drawing || !!tools.draft} onClick={undo}><Undo2/></button>
+        <button aria-label="Redo" disabled={!future.length || drawing || !!tools.draft} onClick={redo}><Redo2/></button>
       </div>
       <div className="project-actions">
         <Menu shadow="md" position="bottom-end">
           <Menu.Target><Button variant="default" size="sm" disabled={drawing} rightSection={<ChevronDown/>}>Project</Button></Menu.Target>
           <Menu.Dropdown>
+            <Menu.Item leftSection={<ImagePlus/>} onClick={tools.open}>New from photo</Menu.Item>
             <Menu.Item leftSection={<FolderOpen/>} onClick={() => project.current?.click()}>Open project</Menu.Item>
             <Menu.Item leftSection={<Save/>} onClick={() => saveProject(design)}>Save project</Menu.Item>
           </Menu.Dropdown>
@@ -196,9 +178,10 @@ export function App({ fonts }: { fonts: Fonts }) {
         <Button size="sm" variant="default" disabled={drawing || templateMode || (!layers.length && !preview)} leftSection={<Eye/>}
           onClick={() => setPreview(!preview)}>{preview ? 'Exit preview' : 'Preview'}</Button>
         <Button size="sm" color="dark" disabled={!allowed} leftSection={<Download/>}
-          onClick={() => download('chainring.svg','image/svg+xml',artworkSvg(measured))}>Export SVG</Button>
+          onClick={() => download(surface.photo ? 'artwork.svg' : 'chainring.svg','image/svg+xml',artworkSvg(measured,surface))}>Export SVG</Button>
       </div>
     </header>
+    {tools.input}
     <input hidden ref={project} type="file" accept=".json" aria-label="Project file" onChange={e => {
       const file = e.target.files?.[0]; if (file) void loadFile(file, 'project'); e.target.value=''
     }}/>
@@ -208,7 +191,7 @@ export function App({ fonts }: { fonts: Fonts }) {
     {message && <div className="notice" role="alert">{message}<Button variant="subtle" color="dark" onClick={() => setMessage('')}>Dismiss</Button></div>}
     <main>
       <aside className="library">
-        {templateMode ? <><h2>Template setup</h2><p>Define where artwork can be placed. Switch back to Artwork to see your design.</p></> :
+        {templateMode ? tools.library :
           drawing ? <div className="tools">
             <button disabled={!pen.lines.length} onClick={pen.undo}><Undo2/>Undo stroke</button>
             <Button onClick={finishDrawing}>{pen.lines.length ? 'Done drawing' : 'Exit drawing'}</Button>
@@ -229,18 +212,18 @@ export function App({ fonts }: { fonts: Fonts }) {
         </>}
       </aside>
       <div className="workspace">
-        <div className="topline"><div><h1>Aero chainring</h1><p>PASS QUEST · 56T · Front face</p></div>
+        <div className="topline"><div><h1>{surface.photo?.name ?? 'Aero chainring'}</h1><p>{surface.photo ? view.scaled ? 'Calibrated photo' : 'Draft · Scale required' : 'PASS QUEST · 56T · Front face'}</p></div>
           {narrow && <Button variant="default" size="xs" leftSection={<PanelRight/>} onClick={() => setDrawer(true)}>Inspector</Button>}
         </div>
-        <Canvas {...{ measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select }}
+        <Canvas key={surface.photo?.name + JSON.stringify(surface.reference)} {...{ surface, tools, measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select }}
           area={area.pathData} onTransform={(p, done) => {
             if (done && p) patch(p)
             setTransform(done ? null : p)
           }}/>
-        <footer>{preview ? 'Satin metal simulation' : templateMode ? 'Reference points and center' : drawing ? 'Drawing on the item' :
+        <footer>{preview ? 'Satin metal simulation' : templateMode ? view.scaled ? 'Reference points and center' : 'Draft · Scale required' : drawing ? 'Drawing on the item' :
           <><Checkbox size="xs" label="Area guides" checked={guides} onChange={e => setGuides(e.currentTarget.checked)}/>
           {guides && <span className="violation">Outside area</span>}</>}
-          <span className="units">Units · mm</span></footer>
+          <span className="units">{view.scaled ? 'Units · mm' : 'Provisional sizes'}</span></footer>
       </div>
       {narrow ? <Drawer opened={drawer} onClose={() => setDrawer(false)} position="right" size="min(340px, 92vw)" title="Inspector">
         <div className="inspector">{inspector}{fitStatus}</div></Drawer> :
@@ -255,5 +238,3 @@ export function App({ fonts }: { fonts: Fonts }) {
     }}/>}
   </>
 }
-
-const { calibration } = template

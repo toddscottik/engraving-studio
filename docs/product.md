@@ -23,6 +23,8 @@ An item template describes a particular item face, its physical scale, its refer
 4. Highlight portions of the visible artwork that cross a boundary or overlap an exclusion. Account for glyph outlines, transformed paths, and stroke widths. Permit saving an invalid draft. Require physical scale and valid artwork placement for a production artwork export.
 5. Save and reopen the editable design. Export artwork and a printable placement sheet for the workshop.
 
+The personal editor currently supports one allowed region with multiple exclusions. Two-point calibration keeps the image center as the origin. A four-point reference fits a circle and uses its center. When scale changes, reproject drawn boundaries, exclusions and layer anchors through photo coordinates. Preserve the physical dimensions of artwork, sector settings and clearance. Prompt the user to verify placement before workshop use.
+
 Put the Artwork / Template switch in the inspector. Template mode shows the reference face, calibration and area controls. Returning to Artwork restores the design. Provide a visual material preview for inspecting the proposed mark. The preview preserves each layer’s color. Its shading is display-only and the production artwork uses the original geometry.
 
 The font picker offers bundled fonts, optional access to installed fonts and local file import. Custom font files remain on the device. Store the used glyph outlines and their layout metrics with the editable caption so it can render and export anywhere. When the source font is unavailable, preserve the original lettering and ask the user to reopen the font or choose a replacement before changing the wording.
