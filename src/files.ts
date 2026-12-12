@@ -108,7 +108,7 @@ export { readArtwork } from './svg.ts'
 
 export { artworkSvg } from './output.ts'
 
-export function download(name: string, type: string, content: string) {
+export function download(name: string, type: string, content: BlobPart) {
   const href = URL.createObjectURL(new Blob([content], { type }))
   const anchor = document.createElement('a')
   anchor.href = href

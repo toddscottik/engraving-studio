@@ -22,3 +22,9 @@ Use a ring sector from 10 to 2 o’clock, with inner radius 70 mm, outer radius 
 The upper sector clears the mounting holes, center opening, teeth, and logo in this photo. Its exclusion list starts empty. For a wider permitted area, use each calibration point as the center of a circular exclusion and trace to the outer edge of the bevel or the installed bolt footprint. Trace the irregular center opening separately and reserve the existing logo if needed.
 
 Before using this reference for production placement, print a 1:1 sheet, verify its scale bar, orient the logo to the left as pictured, and check the four hole positions and outer face against the physical part.
+
+## Placement sheet outline
+
+[contours.json](contours.json) stores six measured outlines in original image pixels. The first two follow the tooth perimeter and center opening at a grayscale threshold of 165 out of 255, simplified to 0.9 px tolerance. The last four sample the visible bore edges along 40 rays per hole from the recorded centers. The perimeter bounds run from (187, 197) to (1412, 1425) px. Highlights, bevels and perspective affect these estimates.
+
+The PDF maps the outlines and four bolt centers through the current photo calibration. Keep these alignment guides separate from the user-defined engraving region, exclusions and machine artwork. The trace has not been verified against a physical part.

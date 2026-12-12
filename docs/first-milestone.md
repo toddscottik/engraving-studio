@@ -2,7 +2,7 @@
 
 Start with the supplied chainring and a straight caption. The first demo ends when someone can type and color their own text, rotate it or choose a curved baseline, then drag it across the inner edge and see which part crosses. This exercises the geometry that drawing, SVG import, and workshop exports will all rely on.
 
-Tasks 01–07 are implemented in the browser editor. Run it using the [project instructions](../README.md). Use the [product brief](product.md) for intended behavior and the [chainring reference](../references/chainring/README.md) for the source measurements.
+Tasks 01–08 are implemented in the browser editor. Run it using the [project instructions](../README.md). Use the [product brief](product.md) for intended behavior and the [chainring reference](../references/chainring/README.md) for the source measurements.
 
 ## Implementation handoff
 
@@ -15,7 +15,9 @@ Tasks 01–07 are implemented in the browser editor. Run it using the [project i
 - **06 interaction check.** Upload the reference PNG as a custom photo. Calibrate on four points at 110 mm. Add a rectangle, circular exclusion, clearance, curved caption, freehand stroke and rotated SVG. Move the caption across an edge, save and close the session. Reopen in a fresh session. The paths should match and the caption should be selected with export disabled. Edit the wording, move it inside, export, save and reopen again. Check for identical SVG output.
 - **07.** [Dimensioned SVG export](../README.md#export-svg) uses the combined artwork bounds and calibrated page from `outputLayout` in `src/output.ts`. Preserve the item origin when positioning the same paths on a larger PDF sheet. The SVG description records the origin relative to the page. Zoom, pan and preview are display settings.
 - **07 interaction check.** Remove the sample caption. Upload a solid 18 × 3 rectangle and set its width to 18 mm, X to 12 mm and Y to −85 mm. Export at 100% and 200% zoom. Both files should be identical. In a separate viewer, verify an 18 × 3 mm mark centered at (164.32, 68.82416) mm from the page’s top left. Browser checks passed. Workshop import and physical registration remain unverified.
-- **08 is next.** Build the placement PDF. Optional marking-field checks and physical acceptance remain open in 09–10.
+- **08.** [Placement PDF](../README.md#print-a-placement-sheet) loads pdf-lib on demand. The sheet uses the same checked paths as the SVG. The sample outline and four targets come from reference photo pixels. Custom photos use a faint background with two or four registration points. Page selection keeps the original scale.
+- **08 interaction check.** Repeat the 18 × 3 mm mark check on the A3 chainring sheet. Measure the rectangle relative to the large origin cross at X = 12 and Y = −85 mm. Verify all four bolt centers and the 100 mm scale bar. The digital checks pass. Actual-size printing, registration against the part and laser-software import are still pending.
+- **09 is next.** Add optional marking-field checks. Keep item fit separate from machine fit and allow export without a profile.
 
 ## First demo
 

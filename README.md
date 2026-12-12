@@ -52,6 +52,14 @@ The downloaded SVG contains black filled paths for the checked artwork, includin
 
 For the bundled chainring, the page is 304.64 × 304.64 mm and the origin is (152.32, 153.82416) mm from its top left. A mark centered at (12, −85) mm on the item therefore has a page center of (164.32, 68.82416) mm. When importing into workshop software, verify the artwork size and position independently. An importer that crops the page or recenters the artwork can preserve size while losing placement. Confirm photo-derived measurements against the real part before use.
 
+## Print a placement sheet
+
+Choose **Placement PDF** (**PDF** on narrow screens). The sheet uses the same checked artwork and item origin as the SVG. Its page margins differ, so compare offsets from the large origin cross when aligning the two files. The header gives the overall artwork size and its center offset. The footer locates the origin from the sheet’s top left.
+
+The sample uses A3 paper (297 × 420 mm). Print at **Actual size / 100%** with page fitting disabled. Measure between the end ticks of the 100 mm bar. If the distance is wrong, correct the printer settings before using the sheet. With the front face up and the logo on the left, check that the four small crosses line up with the bolt centers and that the teeth and center opening match the part. The outline is a photo estimate. Use the SVG for engraving.
+
+For your own photo, the PDF shows a faint image with your calibration points. The editor picks a fitting A4, A3 or A2 page in either orientation, then a custom page if necessary. Check the paper size in the header before printing. Larger items need a printer that supports the full sheet. The maximum PDF page dimension is 5080 mm.
+
 ## Start here
 
 - [Interactive workspace mockup](docs/prototype/workspace.html) opens directly in a browser. Draw on the item, sign in a separate pad, rotate a straight caption, curve it, or upload artwork. Edits last for the current page session.

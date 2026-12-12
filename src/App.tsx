@@ -20,11 +20,25 @@ import { useTemplateTools } from './TemplateTools'
 const title = (layer: Layer) => layer.type === 'text' ? layer.text || 'Empty caption' : layer.name
 const toolIcons = { text: Type, drawing: Pencil, svg: ImagePlus }
 
-function ExportButton({ measured, surface, blocked }: {
-  measured: Measured[]; surface: Surface; blocked: string
+function ExportButtons({ measured, surface, blocked, notify }: {
+  measured: Measured[]; surface: Surface; blocked: string; notify: (message: string) => void
 }) {
+  const [printing, setPrinting] = useState(false)
   const layout = outputLayout(measured, surface)
   const reason = blocked || layout.reason
+  async function printSheet() {
+    setPrinting(true)
+    notify('')
+    try {
+      const { placementPdf } = await import('./placement')
+      const pdf = await placementPdf(measured,surface)
+      download('placement.pdf','application/pdf',new Uint8Array(pdf))
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not create the placement sheet.')
+    } finally {
+      setPrinting(false)
+    }
+  }
   const mm = (value: number) => Number(value.toFixed(3))
   const details = 'reason' in layout ? null : <div className="export-details">
     <dl>
@@ -34,15 +48,24 @@ function ExportButton({ measured, surface, blocked }: {
     </dl>
     Check size and position after import.
   </div>
-  return <Tooltip label={reason || details} position="bottom-end" offset={8} openDelay={250}
-    multiline maw={310} events={{ hover:true, focus:true, touch:false }}>
-    <span className="export-action" tabIndex={reason ? 0 : undefined}>
-      <Button size="sm" color="dark" disabled={!!reason} leftSection={<Download/>}
-        onClick={() => download(surface.photo ? 'artwork.svg' : 'chainring.svg','image/svg+xml',artworkSvg(measured,surface))}>
-        Export SVG
-      </Button>
-    </span>
-  </Tooltip>
+  return <>
+    <Tooltip label={reason || 'Print the placement sheet at 100% and check the scale bar.'}
+      position="bottom-end" multiline maw={260} openDelay={250} events={{ hover:true, focus:true, touch:false }}>
+      <span className="export-action pdf-action" tabIndex={reason ? 0 : undefined}>
+        <Button size="sm" variant="default" disabled={!!reason} loading={printing} onClick={printSheet}
+          aria-label="Placement PDF"><span className="pdf-label">Placement&nbsp;</span>PDF</Button>
+      </span>
+    </Tooltip>
+    <Tooltip label={reason || details} position="bottom-end" offset={8} openDelay={250}
+      multiline maw={310} events={{ hover:true, focus:true, touch:false }}>
+      <span className="export-action" tabIndex={reason ? 0 : undefined}>
+        <Button size="sm" color="dark" disabled={!!reason} leftSection={<Download/>}
+          onClick={() => download(surface.photo ? 'artwork.svg' : 'chainring.svg','image/svg+xml',artworkSvg(measured,surface))}>
+          Export SVG
+        </Button>
+      </span>
+    </Tooltip>
+  </>
 }
 
 export function App({ fonts }: { fonts: Fonts }) {
@@ -227,7 +250,7 @@ export function App({ fonts }: { fonts: Fonts }) {
         </Menu>
         <Button size="sm" variant="default" disabled={drawing || templateMode || (!layers.length && !preview)} leftSection={<Eye/>}
           onClick={() => setPreview(!preview)}>{preview ? 'Exit preview' : 'Preview'}</Button>
-        <ExportButton measured={measured} surface={surface} blocked={exportBlocked}/>
+        <ExportButtons measured={measured} surface={surface} blocked={exportBlocked} notify={setMessage}/>
       </div>
     </header>
     {tools.input}

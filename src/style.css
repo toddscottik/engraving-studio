@@ -141,6 +141,10 @@ dl { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 12
 dd { text-align: right; margin: 0 }
 .pad { height: auto; border: 1px solid #bbc6ce; border-radius: 5px }
 .actions { margin-top: 16px; justify-content: space-between }
+@media (max-width: 950px) {
+  .pdf-label { display: none }
+  .project-actions button { padding-inline: 8px }
+}
 @media (max-width: 900px) {
   header { height: 56px; padding: 0 16px; gap: 12px }
   .history { padding-left: 10px }
@@ -163,6 +167,7 @@ dd { text-align: right; margin: 0 }
   .history { margin-left: auto; border: 0 }
   .project-actions { width: 100%; gap: 5px }
   .export-action { flex: 1 }
+  .pdf-action { flex: .6 }
   .project-actions button { padding: 0 5px; font-size: 13px; flex: 1 }
   footer, .topline p { font-size: 13px }
   .project-actions .mantine-Button-section { display: none }

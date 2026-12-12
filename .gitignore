@@ -1,4 +1,7 @@
 node_modules/
+.pnpm-store/
+tmp/pdfs/
+output/pdf/
 dist/
 .taste-skill/
 *.tsbuildinfo
