@@ -5,7 +5,7 @@ import { PDFArray, PDFDocument, PDFRawStream, PrintScaling } from 'pdf-lib'
 import paper from 'paper'
 import { measure, type Artwork, type Fonts } from '../src/geometry.ts'
 import { artworkSvg } from '../src/output.ts'
-import { placementPdf, placementPlan } from '../src/placement.ts'
+import { chainringOutline, placementPdf, placementPlan } from '../src/placement.ts'
 import { engravingArea, exampleSurface, type Surface } from '../src/surface.ts'
 import reference from '../references/chainring/template.json' with { type: 'json' }
 
@@ -19,11 +19,32 @@ function near(actual:number,expected:number) {
   assert.ok(Math.abs(actual-expected) < .0001, actual + ' != ' + expected)
 }
 
+test('glare cannot break a tooth, dent a bore or interrupt the center opening', () => {
+  const [outside,opening,...bores] = chainringOutline.paths.map(d => new paper.Path(d))
+  const [cx,cy] = reference.calibration.fittedCenterPx
+  const center = new paper.Point(cx,cy)
+  assert.ok(outside.closed && opening.closed)
+  assert.equal(opening.getIntersections(opening).length,0)
+  assert.equal(outside.getIntersections(outside).length,0)
+  const tips = outside.getIntersections(new paper.Path.Circle(center,608))
+  assert.equal(tips.length,2*56)
+  near(outside.bounds.center.x,cx)
+  near(outside.bounds.center.y,cy)
+  near(opening.bounds.left,516)
+  near(opening.bounds.right,1116)
+  Object.values(reference.calibration.holeCentersPx).forEach(([x,y],i) => {
+    near(bores[i].bounds.center.x,x)
+    near(bores[i].bounds.center.y,y)
+    near(bores[i].bounds.width,bores[i].bounds.height)
+  })
+})
+
 test('A3 holds the full ring and all four targets at their photographed positions', () => {
   const { sheet, targets, origin, photo, scale } = placementPlan([placed],exampleSurface)
   assert.deepEqual(sheet,{ name:'A3',width:297,height:420 })
-  assert.ok(photo.x + 187*scale > 16 && photo.x + 1412*scale < sheet.width-16)
-  assert.ok(photo.y + 197*scale > 54 && photo.y + 1425*scale < sheet.height-64)
+  const rim = chainringOutline.bounds
+  assert.ok(photo.x + rim.left*scale > 16 && photo.x + rim.right*scale < sheet.width-16)
+  assert.ok(photo.y + rim.top*scale > 54 && photo.y + rim.bottom*scale < sheet.height-64)
   const { fittedCenterPx:[cx,cy], estimatedMmPerPixel, holeCentersPx } = reference.calibration
   assert.equal(targets.length,4)
   Object.values(holeCentersPx).forEach(([x,y],i) => {

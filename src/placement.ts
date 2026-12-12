@@ -1,4 +1,5 @@
 import { PDFDocument, PrintScaling, StandardFonts, rgb } from 'pdf-lib'
+import paper from 'paper'
 import contours from '../references/chainring/contours.json' with { type: 'json' }
 import example from '../references/chainring/template.json' with { type: 'json' }
 import { toItem, type Measured, type Point } from './geometry.ts'
@@ -14,6 +15,29 @@ const papers = [
   { name:'A2', width:420, height:594 }, { name:'A2', width:594, height:420 },
 ]
 
+// The measured tooth spans one pitch relative to the original fitted center.
+// Reconstruct in photo pixels before applying the user's current calibration.
+function referenceOutline() {
+  const [cx,cy] = example.calibration.fittedCenterPx
+  const pitch = 360/contours.teeth
+  const zero = new paper.Point(0,0)
+  const perimeter = new paper.Path()
+  const last = contours.toothCubicsPx.at(-1)!
+  perimeter.moveTo(new paper.Point(last[4],last[5]).rotate(-pitch,zero))
+  for (let i=0; i<contours.teeth; i++) {
+    const point = (x:number,y:number) => new paper.Point(x,y).rotate(i*pitch,zero)
+    for (const [x1,y1,x2,y2,x,y] of contours.toothCubicsPx)
+      perimeter.cubicCurveTo(point(x1,y1),point(x2,y2),point(x,y))
+  }
+  perimeter.closePath()
+  perimeter.translate(new paper.Point(cx,cy))
+  const holes = Object.values(example.calibration.holeCentersPx).map(([x,y]) =>
+    new paper.Path.Circle(new paper.Point(x,y),contours.boreRadiusPx).pathData)
+  return { paths:[perimeter.pathData,contours.openingPx.join(' '),...holes], bounds:perimeter.bounds }
+}
+
+export const chainringOutline = referenceOutline()
+
 // Coordinates in this plan are millimetres from the sheet's top left.
 // The sample can omit white photo margins, but must include all teeth and ink.
 export function placementPlan(measured: Measured[], surface: Surface) {
@@ -22,8 +46,9 @@ export function placementPlan(measured: Measured[], surface: Surface) {
   const { bounds } = layout
   const { calibration, points } = frame(surface)
   const scale = calibration.estimatedMmPerPixel
-  const first = surface.photo ? [0,0] : contours.boundsPx.topLeft
-  const last = surface.photo ? [surface.photo.width,surface.photo.height] : contours.boundsPx.bottomRight
+  const { bounds: rim } = chainringOutline
+  const first = surface.photo ? [0,0] : [rim.left,rim.top]
+  const last = surface.photo ? [surface.photo.width,surface.photo.height] : [rim.right,rim.bottom]
   const a = toItem(first,calibration), b = toItem(last,calibration)
   const left = Math.min(a.x,bounds.left,-6), right = Math.max(b.x,bounds.right,6)
   const upper = Math.min(a.y,bounds.top,-6), lower = Math.max(b.y,bounds.bottom,6)
@@ -98,7 +123,7 @@ export async function placementPdf(measured: Measured[], surface: Surface) {
     page.drawRectangle({ ...at(photo.x,photo.y+photo.height),width:pt(photo.width),height:pt(photo.height),
       borderWidth:pt(.18), borderColor:rule })
   } else {
-    for (const path of contours.pathsPx) page.drawSvgPath(path,{
+    for (const path of chainringOutline.paths) page.drawSvgPath(path,{
       ...at(photo.x,photo.y),scale:pt(scale),borderColor:outline,borderWidth:.23/scale,
     })
   }

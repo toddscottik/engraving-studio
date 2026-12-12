@@ -25,6 +25,10 @@ Before using this reference for production placement, print a 1:1 sheet, verify 
 
 ## Placement sheet outline
 
-[contours.json](contours.json) stores six measured outlines in original image pixels. The first two follow the tooth perimeter and center opening at a grayscale threshold of 165 out of 255, simplified to 0.9 px tolerance. The last four sample the visible bore edges along 40 rays per hole from the recorded centers. The perimeter bounds run from (187, 197) to (1412, 1425) px. Highlights, bevels and perspective affect these estimates.
+[contours.json](contours.json) stores the fitted geometry in reference photo pixels. White highlights on the bevels can look like missing material. The sheet uses the following estimates to bridge those gaps.
+
+- Sample the outer edge along 256 rays per tooth from the recorded fitted center. Align the roots to a common 574 px radius and take the median across 56 pitches. Smooth the profile and fit a periodic cubic spline. Each row of `toothCubicsPx` contains two control points and an endpoint relative to the fitted center. Repeat this pitch 56 times. This yields an approximately 234 mm outside span and removes differences between individual teeth.
+- Trace the center opening through the visible inside shoulders with cubic curves in absolute photo coordinates. The broad left and right arcs pass through X = 516 and 1116 px. They bridge the highlights while preserving the offset and distinct corner shapes of the opening.
+- Use a common estimated radius of 26.9 px (about 10.24 mm diameter) for the circular bores, based on the visible inner edges. Keep each of the four original centers.
 
 The PDF maps the outlines and four bolt centers through the current photo calibration. Keep these alignment guides separate from the user-defined engraving region, exclusions and machine artwork. The trace has not been verified against a physical part.
