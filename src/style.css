@@ -136,6 +136,14 @@ aside.inspector .machine-status { padding: 9px 14px 9px 20px }
 .machine-status[data-fit=outside] { color: #a64c05 }
 .machine-settings h2 { margin: 18px 0 6px }
 .machine-size { margin: 12px 0 4px; font-weight: 500; color: var(--ink) }
+.engraving-checks { margin: 10px 0; display: grid; gap: 4px }
+.engraving-checks > div { display: flex; align-items: center; padding-right: 4px; border-radius: 6px }
+.engraving-checks > div:hover { background: var(--wash) }
+.engraving-checks [data-selected=true] { background: #edf3fa }
+.engraving-checks button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; padding: 8px; text-align: left; font-size: 12px }
+.engraving-checks strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 13px }
+.engraving-checks small { grid-column: 1/-1; font-size: 12px; color: var(--muted) }
+.engraving-checks .pass { color: #237359 }
 .inspector .mantine-SegmentedControl-label { padding-inline: 3px }
 .mantine-InputWrapper-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px }
 

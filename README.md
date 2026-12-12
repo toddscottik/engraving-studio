@@ -46,11 +46,13 @@ Layer colors are kept in the editable project. The satin preview shades each lay
 
 ## Check a laser marking field
 
-In the **Artwork** inspector on a scaled item, choose **Set up** next to **Machine fit unknown**. Drag a rectangle on the item, or enter **Field width** and **Field height** in millimetres and choose **Add field**. Numeric setup initially centers the field on all artwork, or on the item origin for an empty project.
+In the **Artwork** inspector on a scaled item, choose **Set up** next to **Machine fit unknown**. Enter the laser's width and height in millimetres and choose **Add field**. For a 4 × 4 cm laser, enter 40 and 40.
 
-Use the purple rectangle to represent the reach of one fixture setup. Drag its body to move it, drag a corner to resize it, or enter **Center X** and **Center Y** relative to the item origin. **Center on artwork** moves the field and leaves the artwork in place. Choose **Done** to return to artwork editing. On a phone, close the inspector to drag the field on the canvas.
+**Per engraving** checks each layer separately. Two 30 × 10 mm captions on opposite sides of the ring fit a 40 × 40 mm field in separate setups. A single 50 mm wide caption exceeds the field. Each caption, imported SVG, signature or completed drawing stays together, including all its strokes and paths. Select a row to place the purple guide over that engraving. The **SVG** button beside a fitting layer downloads its complete outlines at their original item coordinates. Verify placement after repositioning the item.
 
-The inspector checks the item boundary and marking field independently across all layers. Outside the field, check whether you need to reposition the fixture or change the artwork size. This warning leaves the full SVG and placement PDF available. Neither output includes the field or splits the design. Verify the setup and physical clearance separately. **Edit field → Remove field** returns the machine check to unknown. Local projects retain the optional field.
+Use **Fixed setup** when the item must stay in one position. Drawing a field on the canvas starts in this mode. All layers must fit the same rectangle at once. Drag it to move it or enter **Center X** and **Center Y** relative to the item origin. **Center on artwork** moves the field and leaves the artwork in place. On a phone, close the inspector to drag the field. Choose **Done** to return to artwork editing.
+
+The top **Export SVG** and **Placement PDF** buttons always cover the full layout. The item boundary check still governs these downloads. The field guide stays out of both. Verify the fixture and physical clearance separately. **Edit field → Remove field** returns machine fit to unknown. Local projects retain the mode and dimensions. Previously saved fields open in **Fixed setup**.
 
 ## Export SVG
 

@@ -12,6 +12,46 @@ const mark: Artwork = { id:'mark', name:'Mark', color:'#ffffff', type:'svg', rot
   x:12, y:-85, scale:.6, paths:['M-15 -2.5H15V2.5H-15Z'] }
 const place = (options: Partial<Artwork> = {}) => measure({ ...mark,...options },area,{} as Fonts)
 
+const portable = { mode:'perLayer' as const, x:0, y:0, width:40, height:40 }
+
+test('opposite 30 x 10 mm engravings fit a 40 x 40 mm field in separate setups', () => {
+  const ring = engravingArea(exampleSurface,{ ...sector,sweep:360 })
+  const layers = [-85,85].map(y => measure({
+    ...mark,id:String(y),x:0,y,scale:1,paths:['M-15 -5H15V5H-15Z'],
+  },ring,{} as Fonts))
+  assert.ok(layers.every(m => m.valid))
+  const result = checkField(portable,layers,true)
+  assert.equal(result.fit,'inside')
+  assert.equal(result.separate,true)
+  assert.equal(result.oversized?.size,0)
+  assert.equal(checkField({ ...portable,mode:'fixed' },layers,true).fit,'outside')
+  assert.equal(checkField(portable,[layers[0]],true).separate,false)
+  const one = artworkSvg([layers[0]])
+  assert.ok(one.includes(layers[0].paths[0]))
+  assert.ok(!one.includes(layers[1].paths[0]))
+})
+
+test('no splitting disconnected paths, drawing strokes or a rotated engraving into smaller passes', () => {
+  const good = place({id:'fits',x:0,y:-85,paths:['M-20 -2H20V2H-20Z'],scale:1})
+  const multi = place({id:'multi',x:0,paths:['M-22 0h3v3h-3Z','M19 0h3v3h-3Z'],scale:1})
+  const ink = measure({ id:'ink',name:'Ink',type:'drawing',pen:2,scale:1,rotation:0,
+    x:0,y:-85,color:'#ffffff',lines:[[{x:-21,y:0},{x:-18,y:0}],[{x:18,y:0},{x:21,y:0}]] },area,{} as Fonts)
+  const rotated = place({id:'rotated',scale:1,rotation:45,paths:['M-15 -15H15V15H-15Z']})
+  const result = checkField(portable,[good,multi,ink,rotated],true)
+  assert.equal(result.fit,'outside')
+  assert.deepEqual(result.oversized,new Set(['multi','ink','rotated']))
+  assert.equal(checkField(portable,[good],true).fit,'inside')
+  assert.equal(checkField(portable,[],true).fit,'unknown')
+  assert.equal(checkField(portable,[good],false).fit,'unknown')
+})
+
+test('resizing a movable field keeps the fixed coordinates and saves the mode', () => {
+  const resized = dragField(portable,'nw',{x:3,y:5},{x:1,y:4})
+  assert.deepEqual(resized,{...portable,width:44,height:42})
+  const file = serializeProject({surface:exampleSurface,sector,layers:[mark],markingField:resized})
+  assert.deepEqual(openProject(file).markingField,resized)
+})
+
 test('field fit includes exact edges, all layers, rotation and the full visible stroke', () => {
   const valid = place()
   assert.ok(valid.valid)

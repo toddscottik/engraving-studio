@@ -22,8 +22,8 @@ import { MachineSettings, MachineStatus } from './MachineField'
 const title = (layer: Layer) => layer.type === 'text' ? layer.text || 'Empty caption' : layer.name
 const toolIcons = { text: Type, drawing: Pencil, svg: ImagePlus }
 
-function ExportButtons({ measured, surface, blocked, notify }: {
-  measured: Measured[]; surface: Surface; blocked: string; notify: (message: string) => void
+function ExportButtons({ measured, surface, blocked, notify, perLayer }: {
+  measured: Measured[]; surface: Surface; blocked: string; notify: (message: string) => void; perLayer: boolean
 }) {
   const [printing, setPrinting] = useState(false)
   const layout = outputLayout(measured, surface)
@@ -48,7 +48,7 @@ function ExportButtons({ measured, surface, blocked, notify }: {
       <dt>Center offset</dt><dd>X {mm(layout.bounds.center.x)}, Y {mm(layout.bounds.center.y)} mm</dd>
       <dt>Page</dt><dd>{mm(layout.width)} × {mm(layout.height)} mm</dd>
     </dl>
-    Check size and position after import.
+    {perLayer ? 'Full layout. Download individual SVGs in the marking field settings.' : 'Check size and position after import.'}
   </div>
   return <>
     <Tooltip label={reason || 'Print the placement sheet at 100% and check the scale bar.'}
@@ -189,7 +189,7 @@ export function App({ fonts }: { fonts: Fonts }) {
     <SegmentedControl fullWidth data={['Artwork','Template']} value={templateMode ? 'Template' : 'Artwork'}
       disabled={drawing} onChange={tab => { tools.cancel(); setTemplateMode(tab === 'Template'); setPreview(false); setEditingField(false) }}/>
     {templateMode ? tools.inspector : editingField ?
-      <MachineSettings field={field} result={machine} change={changeField}/> : drawing ? <>
+      <MachineSettings field={field} result={machine} change={changeField} {...{measured,selected,select,surface}}/> : drawing ? <>
       <h2>Freehand drawing</h2>
       <Field label="Stroke width" value={strokeWidth} min={.1} max={8} change={setStrokeWidth}/>
       <p>Draw directly on the item. Finish to group your strokes as one layer.</p>
@@ -275,7 +275,8 @@ export function App({ fonts }: { fonts: Fonts }) {
         </Menu>
         <Button size="sm" variant="default" disabled={drawing || templateMode || (!layers.length && !preview)} leftSection={<Eye/>}
           onClick={() => { setEditingField(false); setPreview(!preview) }}>{preview ? 'Exit preview' : 'Preview'}</Button>
-        <ExportButtons measured={measured} surface={surface} blocked={exportBlocked} notify={setMessage}/>
+        <ExportButtons measured={measured} surface={surface} blocked={exportBlocked} notify={setMessage}
+          perLayer={field?.mode === 'perLayer'}/>
       </div>
     </header>
     {tools.input}
@@ -301,7 +302,8 @@ export function App({ fonts }: { fonts: Fonts }) {
             const Icon = layer.type === 'drawing' && layer.name === 'Signature' ? Sign : toolIcons[layer.type]
             return <div className="layer" key={layer.id}>
               <button aria-pressed={layer.id === selected} onClick={() => {select(layer.id); setPreview(false); setEditingField(false)}}>
-              <Icon/><span>{title(layer)}</span>{!valid && <AlertCircle className="warning"/>}</button>
+              <Icon/><span>{title(layer)}</span>{!valid ? <AlertCircle className="warning"/> :
+                machine.oversized?.has(layer.id) && <AlertCircle aria-label="Too large for one pass" className="warning"/>}</button>
               <button className="remove" aria-label={'Remove ' + title(layer)} title="Remove layer"
                 onClick={() => commit({ ...design, layers: layers.filter(l => l.id !== layer.id) })}><X/></button>
             </div>
@@ -326,7 +328,8 @@ export function App({ fonts }: { fonts: Fonts }) {
             {narrow && <Button size="compact-xs" variant="subtle" onClick={toggleField}>Done editing</Button>}</> :
           <><Checkbox size="xs" label="Area guides" checked={guides} onChange={e => setGuides(e.currentTarget.checked)}/>
           {guides && <span className="violation">Outside area</span>}
-          {field && (guides || narrow) && <span className="field-key">{narrow && machine.fit==='outside' ? 'Outside field' : 'Marking field'}</span>}</>}
+          {field && (guides || narrow) && <span className="field-key">{narrow && machine.fit==='outside' ? 'Outside field' :
+            field.mode === 'perLayer' ? 'Selected field' : 'Marking field'}</span>}</>}
           <span className="units">{view.scaled ? 'Units · mm' : 'Provisional sizes'}</span></footer>
       </div>
       {narrow ? <Drawer opened={drawer} onClose={() => setDrawer(false)} position="right" size="min(340px, 92vw)" title="Inspector">

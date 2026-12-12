@@ -131,6 +131,8 @@ export function Canvas(props: Props) {
   const hand = (pan || preview) && !drawing
   const showGuides = !preview && (guides || drawing || templateMode)
   const active = measured.find(m => m.layer.id === selected)
+  const fieldGuide = field?.mode === 'perLayer' && active?.bounds
+    ? { ...field, x:active.bounds.center.x, y:active.bounds.center.y } : field
   const stage = useElementSize<HTMLDivElement>()
   const unit = span / (Math.min(stage.width, stage.height) || 600)
   function begin(e: PointerEvent<SVGSVGElement>) {
@@ -256,7 +258,8 @@ export function Canvas(props: Props) {
             <path d={penPath(line, strokeWidth)} fill="url(#overflow)" mask="url(#excess)"/>
           </g>)}
         </g>}
-        {field && showGuides && !templateMode && <MachineOverlay field={field} unit={unit} editing={editingField && !hand}/>}
+        {fieldGuide && showGuides && !templateMode &&
+          <MachineOverlay field={fieldGuide} unit={unit} editing={editingField && !hand}/>}
         {active && !templateMode && !hand && !drawing && !editingField && <Selection measured={active} unit={unit}/>}
       </svg>
       {templateMode && tools.gesture.preview && <TemplateReadout tools={tools} unit={unit}
