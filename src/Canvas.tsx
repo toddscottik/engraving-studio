@@ -9,7 +9,7 @@ import photo from '../references/chainring/reference.png'
 import { bendBy, penPath, resizeGraphic } from './geometry'
 import type { Caption, Layer, Measured, Point, Transform } from './geometry'
 import { pointer, type usePen } from './ink'
-import { dragField, type MarkingField } from './machine'
+import { dragField, type MarkingField, type Setup } from './machine'
 import { MachineOverlay } from './MachineField'
 
 type Props = {
@@ -25,6 +25,7 @@ type Props = {
   pen: ReturnType<typeof usePen>
   strokeWidth: number
   field?: MarkingField
+  setups?: Setup[]
   editingField: boolean
   onField: (next: MarkingField | undefined, done: boolean) => void
   select: (id: string) => void
@@ -131,10 +132,25 @@ export function Canvas(props: Props) {
   const hand = (pan || preview) && !drawing
   const showGuides = !preview && (guides || drawing || templateMode)
   const active = measured.find(m => m.layer.id === selected)
-  const fieldGuide = field?.mode === 'perLayer' && active?.bounds
-    ? { ...field, x:active.bounds.center.x, y:active.bounds.center.y } : field
+  const setups = props.setups ?? []
+  const selectedSetup = setups.find(s => s.layers.some(m => m.layer.id === selected))
   const stage = useElementSize<HTMLDivElement>()
   const unit = span / (Math.min(stage.width, stage.height) || 600)
+  // Keep the numbers legible when manually separated setups overlap.
+  const labels:Point[] = []
+  function labelPosition(box:Setup['bounds'], size:MarkingField) {
+    const top = origin.y + center.y - stage.height * unit / 2
+    const left = origin.x + center.x - stage.width * unit / 2
+    if (box.center.x+size.width/2 < left || box.center.y+size.height/2 < top) return
+    const label = {
+      x:Math.max(box.center.x-size.width/2,left+3*unit),
+      y:Math.max(box.center.y-size.height/2,top+29*unit),
+    }
+    const near = labels.filter(p => Math.abs(p.y-label.y) < 23*unit).sort((a,b) => a.x-b.x)
+    for (const p of near) if (Math.abs(p.x-label.x) < 25*unit) label.x = p.x+26*unit
+    labels.push(label)
+    return label
+  }
   function begin(e: PointerEvent<SVGSVGElement>) {
     if (e.button !== 0 || drag.current) return
     setHover(null)
@@ -258,8 +274,15 @@ export function Canvas(props: Props) {
             <path d={penPath(line, strokeWidth)} fill="url(#overflow)" mask="url(#excess)"/>
           </g>)}
         </g>}
-        {fieldGuide && showGuides && !templateMode &&
-          <MachineOverlay field={fieldGuide} unit={unit} editing={editingField && !hand}/>}
+        {field && showGuides && !templateMode && (field.mode === 'perLayer' ? <>
+          {setups.map((setup,i) => <MachineOverlay key={i} number={i+1} unit={unit}
+            label={labelPosition(setup.bounds,field)}
+            field={{...field,x:setup.bounds.center.x,y:setup.bounds.center.y}}
+            active={setup === selectedSetup} warning={!setup.fits}
+            editing={editingField && !hand && setup === selectedSetup}/>)}
+          {!selectedSetup && active?.bounds && <MachineOverlay unit={unit} warning
+            field={{...field,x:active.bounds.center.x,y:active.bounds.center.y}} editing={editingField && !hand}/>}
+        </> : <MachineOverlay field={field} unit={unit} editing={editingField && !hand}/>)}
         {active && !templateMode && !hand && !drawing && !editingField && <Selection measured={active} unit={unit}/>}
       </svg>
       {templateMode && tools.gesture.preview && <TemplateReadout tools={tools} unit={unit}

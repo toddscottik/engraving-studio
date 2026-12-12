@@ -48,11 +48,15 @@ Layer colors are kept in the editable project. The satin preview shades each lay
 
 In the **Artwork** inspector on a scaled item, choose **Set up** next to **Machine fit unknown**. Enter the laser's width and height in millimetres and choose **Add field**. For a 4 × 4 cm laser, enter 40 and 40.
 
-**Per engraving** checks each layer separately. Two 30 × 10 mm captions on opposite sides of the ring fit a 40 × 40 mm field in separate setups. A single 50 mm wide caption exceeds the field. Each caption, imported SVG, signature or completed drawing stays together, including all its strokes and paths. Select a row to place the purple guide over that engraving. The **SVG** button beside a fitting layer downloads its complete outlines at their original item coordinates. Verify placement after repositioning the item.
+**Movable field** groups nearby layers into numbered setups. Two captions spanning 35 × 30 mm share one 40 × 40 mm setup. Add a third on the opposite side of the ring and it gets its own setup. Each caption, SVG, signature or drawing stays whole. A 50 mm wide caption needs resizing or a larger field. The planner uses the current orientation and may find extra setups in complex layouts.
+
+Select a layer to highlight its field. The inspector shows each setup's center in item coordinates. Its **SVG** button downloads all the layers in that setup at their original positions on the calibrated page. Match the numbered guide and verify placement each time you reposition the item.
+
+Use **…** beside a layer to move it to a compatible setup, start a new one or download just that layer. Manual groups are saved with the project. If an edit makes a group too large, that setup's download is disabled. Choose **Regroup automatically** to recalculate the plan.
 
 Use **Fixed setup** when the item must stay in one position. Drawing a field on the canvas starts in this mode. All layers must fit the same rectangle at once. Drag it to move it or enter **Center X** and **Center Y** relative to the item origin. **Center on artwork** moves the field and leaves the artwork in place. On a phone, close the inspector to drag the field. Choose **Done** to return to artwork editing.
 
-The top **Export SVG** and **Placement PDF** buttons always cover the full layout. The item boundary check still governs these downloads. The field guide stays out of both. Verify the fixture and physical clearance separately. **Edit field → Remove field** returns machine fit to unknown. Local projects retain the mode and dimensions. Previously saved fields open in **Fixed setup**.
+The top **Export SVG** and **Placement PDF** buttons always cover the full layout. The item boundary check still governs these downloads. Field guides stay out of both. Verify the fixture and physical clearance separately. **Edit field → Remove field** returns machine fit to unknown. Local projects retain the mode and dimensions. Saved **Per engraving** fields open in **Movable field**. Older fields without a mode use **Fixed setup**.
 
 ## Export SVG
 

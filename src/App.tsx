@@ -48,7 +48,7 @@ function ExportButtons({ measured, surface, blocked, notify, perLayer }: {
       <dt>Center offset</dt><dd>X {mm(layout.bounds.center.x)}, Y {mm(layout.bounds.center.y)} mm</dd>
       <dt>Page</dt><dd>{mm(layout.width)} × {mm(layout.height)} mm</dd>
     </dl>
-    {perLayer ? 'Full layout. Download individual SVGs in the marking field settings.' : 'Check size and position after import.'}
+    {perLayer ? 'Full layout. Download one SVG per setup in the marking field settings.' : 'Check size and position after import.'}
   </div>
   return <>
     <Tooltip label={reason || 'Print the placement sheet at 100% and check the scale bar.'}
@@ -103,7 +103,7 @@ export function App({ fonts }: { fonts: Fonts }) {
   const sizeBeforeRotation = active?.localBounds
   const invalid = measured.find(m => !m.valid)
   const field = fieldPreview ?? design.markingField
-  const machine = checkField(field,measured,view.scaled)
+  const machine = useMemo(() => checkField(field,measured,view.scaled),[field,measured,view.scaled])
   function changeField(markingField?: MarkingField) {
     commit({ ...design, markingField })
     if (!markingField) setEditingField(false)
@@ -119,6 +119,14 @@ export function App({ fonts }: { fonts: Fonts }) {
   function patch(changes: Partial<Layer>) {
     const next = layers.map(layer => layer.id === selected ? { ...layer, ...changes } as Layer : layer)
     commit({ ...design, layers: next })
+  }
+  function removeLayer(id:string) {
+    let { markingField } = design
+    if (markingField?.groups) {
+      const groups = markingField.groups.map(ids => ids.filter(value => value !== id)).filter(ids => ids.length)
+      markingField = { ...markingField,groups:groups.length ? groups : undefined }
+    }
+    commit({ ...design,markingField,layers:layers.filter(l => l.id !== id) })
   }
   function add(layer: Layer) {
     const current = useEditor.getState().design
@@ -305,7 +313,7 @@ export function App({ fonts }: { fonts: Fonts }) {
               <Icon/><span>{title(layer)}</span>{!valid ? <AlertCircle className="warning"/> :
                 machine.oversized?.has(layer.id) && <AlertCircle aria-label="Too large for one pass" className="warning"/>}</button>
               <button className="remove" aria-label={'Remove ' + title(layer)} title="Remove layer"
-                onClick={() => commit({ ...design, layers: layers.filter(l => l.id !== layer.id) })}><X/></button>
+                onClick={() => removeLayer(layer.id)}><X/></button>
             </div>
           })}</div>
         </>}
@@ -315,7 +323,7 @@ export function App({ fonts }: { fonts: Fonts }) {
           {narrow && <Button variant="default" size="xs" leftSection={<PanelRight/>} onClick={() => setDrawer(true)}>{editingField ? 'Marking field' : 'Inspector'}</Button>}
         </div>
         <Canvas key={JSON.stringify([projectSession, surface.photo?.name, surface.reference])} {...{ surface, tools, measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select }}
-          field={field} editingField={editingField} onField={(next,done) => {
+          field={field} setups={machine.setups} editingField={editingField} onField={(next,done) => {
             setFieldPreview(done ? undefined : next)
             if (done && next) changeField(next)
           }}
@@ -329,7 +337,7 @@ export function App({ fonts }: { fonts: Fonts }) {
           <><Checkbox size="xs" label="Area guides" checked={guides} onChange={e => setGuides(e.currentTarget.checked)}/>
           {guides && <span className="violation">Outside area</span>}
           {field && (guides || narrow) && <span className="field-key">{narrow && machine.fit==='outside' ? 'Outside field' :
-            field.mode === 'perLayer' ? 'Selected field' : 'Marking field'}</span>}</>}
+            field.mode === 'perLayer' ? 'Laser setups' : 'Marking field'}</span>}</>}
           <span className="units">{view.scaled ? 'Units · mm' : 'Provisional sizes'}</span></footer>
       </div>
       {narrow ? <Drawer opened={drawer} onClose={() => setDrawer(false)} position="right" size="min(340px, 92vw)" title="Inspector">

@@ -136,14 +136,17 @@ aside.inspector .machine-status { padding: 9px 14px 9px 20px }
 .machine-status[data-fit=outside] { color: #a64c05 }
 .machine-settings h2 { margin: 18px 0 6px }
 .machine-size { margin: 12px 0 4px; font-weight: 500; color: var(--ink) }
-.engraving-checks { margin: 10px 0; display: grid; gap: 4px }
-.engraving-checks > div { display: flex; align-items: center; padding-right: 4px; border-radius: 6px }
-.engraving-checks > div:hover { background: var(--wash) }
-.engraving-checks [data-selected=true] { background: #edf3fa }
-.engraving-checks button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; padding: 8px; text-align: left; font-size: 12px }
-.engraving-checks strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 13px }
-.engraving-checks small { grid-column: 1/-1; font-size: 12px; color: var(--muted) }
-.engraving-checks .pass { color: #237359 }
+.setup-group { margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--line) }
+.setup-heading, .setup-heading strong, .setup-layer { display: flex; align-items: center; gap: 6px; font-size: 13px }
+.setup-heading { justify-content: space-between; flex-wrap: wrap }
+.setup-heading strong span { min-width: 20px; padding: 0 4px; text-align: center; line-height: 20px; font-size: 12px; border-radius: 5px; background: #6a40a3; color: white }
+.setup-group > p { font-size: 12px; margin: 5px 0 }
+.setup-layer { padding-right: 6px; border-radius: 6px }
+.setup-layer:hover { background: var(--wash) }
+.setup-layer[data-selected=true] { background: #edf3fa }
+.setup-layer > button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 6px; padding: 7px; text-align: left; font-size: 12px }
+.setup-layer strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 13px; font-weight: 500 }
+.setup-layer small { grid-column: 1/-1; font-size: 12px; color: var(--muted) }
 .inspector .mantine-SegmentedControl-label { padding-inline: 3px }
 .mantine-InputWrapper-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px }
 
