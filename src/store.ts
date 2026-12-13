@@ -3,6 +3,7 @@ import template from '../references/chainring/template.json'
 import type { Layer, Sector } from './geometry'
 import { exampleSurface, type Surface } from './surface'
 import type { MarkingField } from './machine'
+import type { Guide } from './alignment'
 
 const { proposedArea: area, initialTextBaselineRadiusMm: radius } = template
 const { start, end } = area.clockwiseDegreesFromTwelve
@@ -10,7 +11,7 @@ export const initialSector: Sector = {
   inner: area.innerRadiusMm, outer: area.outerRadiusMm, angle: (start + end) / 2, sweep: end - start,
 }
 export const colors = ['#F8F9FA', '#A9B4C0', '#E6B46F', '#F58F74', '#73D7C6', '#76AFFF']
-export type Design = { layers: Layer[]; sector: Sector; surface: Surface; markingField?: MarkingField }
+export type Design = { layers: Layer[]; sector: Sector; surface: Surface; markingField?: MarkingField; guides?:Guide[] }
 const sample: Design = {
   surface: exampleSurface,
   sector: initialSector,

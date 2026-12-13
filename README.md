@@ -14,6 +14,16 @@ Use Node.js 24 and pnpm 11. From the repository root, run `pnpm install --frozen
 2. Try **Draw on item** or **Signature pad**. The pad’s width slider updates all strokes. Adjust the placed drawing or signature with **Stroke width** in the inspector. Use **Template** in the inspector to adjust the sector. The center cross marks the origin. Positive X points right, positive Y down, and angles increase clockwise from twelve o’clock for the sector. Text rotation starts horizontal.
 3. Use **Project → Save project** to download an editable file. Open it again with **Project → Open project**. Save before reloading the page.
 
+## Align artwork with rulers and guides
+
+On a calibrated item, the rulers show millimetres from the item origin. X increases to the right and Y increases downward. The blue bands show the selected artwork's visible width and height after rotation.
+
+1. Drag from the top ruler for a horizontal guide or from the left ruler for a vertical one. For an exact coordinate, open **Guides** above the canvas, choose the axis, enter a signed position and press **Add guide**. For example, set X to 0 and Y to −85 for a point 85 mm above the chainring center.
+2. Move the artwork near a guide. Its nearest visible edge or center snaps to the line, which turns pink. The inspector's X and Y fields still describe the layer anchor. Hold **Alt** to skip snapping. You can also disable snapping in **Guides**.
+3. Drag an unobstructed section of the guide or its ruler marker to adjust it. Press **Escape** during a drag to cancel. Drag back to a ruler to remove it. The **Guides** panel also lets you edit positions, delete guides or hide the rulers and guides independently.
+
+Guide positions are saved in millimetres relative to the origin. Check them again if you change the calibration. Hidden guides do not attract artwork. Rulers and guides stay out of the preview, SVG and placement PDF.
+
 ## Local projects
 
 **Save project** downloads `studio.engraving.json`. Finish active marks and drawings first. You can save unscaled photos, unfinished layouts and artwork that overlaps an exclusion. When you reopen the project, the editor selects the first layer with a placement or lettering problem. Correct it before exporting. A project with no layers opens in the Template inspector.

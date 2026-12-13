@@ -4,6 +4,7 @@ import { exampleSurface, frame, surfaceSchema } from './surface.ts'
 import type { Design } from './store'
 import { fontNames } from './geometry.ts'
 import { fieldSchema } from './machine.ts'
+import { guideSchema } from './alignment.ts'
 
 const coordinate = z.number()
 const point = z.object({ x: coordinate, y: coordinate })
@@ -27,6 +28,7 @@ const project = z.object({
   design: z.object({
     surface: surfaceSchema.optional(),
     markingField: fieldSchema.optional(),
+    guides: z.array(guideSchema).optional(),
     sector: z.object({
       inner: z.number().min(.1), outer: z.number().max(10000),
       angle: z.number().min(-180).max(180), sweep: z.number().min(1).max(360),

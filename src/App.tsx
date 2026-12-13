@@ -4,6 +4,8 @@ import { useMediaQuery } from '@mantine/hooks'
 import { AlertCircle, CheckCircle2, ChevronDown, Download, Eye, FolderOpen, ImagePlus, PanelRight, Pencil, Redo2, Save, Signature as Sign, Type, X, Undo2, Upload } from 'lucide-react'
 import template from '../references/chainring/template.json'
 import { Canvas } from './Canvas'
+import { GuideSettings } from './Guides'
+import type { Guide } from './alignment'
 import { Signature, centered, usePen } from './ink'
 import { artworkSvg, download, ProjectError, readProjectFile, readArtwork, saveProject } from './files'
 import { ArtworkImportError } from './svg'
@@ -78,6 +80,12 @@ export function App({ fonts }: { fonts: Fonts }) {
   const [transform, setTransform] = useState<Transform | null>(null)
   const [templateMode, setTemplateMode] = useState(false)
   const [guides, setGuides] = useState(true)
+  const [alignment,setAlignment] = useState({ rulers:true,visible:true,snap:true })
+  const lines = design.guides ?? []
+  function changeGuides(next:Guide[]) {
+    if (next.length > lines.length) setAlignment({...alignment,visible:true})
+    commit({...design,guides:next})
+  }
   const [preview, setPreview] = useState(false)
   const [drawing, setDrawing] = useState(false)
   const [fieldOpen, setEditingField] = useState(false)
@@ -320,9 +328,12 @@ export function App({ fonts }: { fonts: Fonts }) {
       </aside>
       <div className="workspace">
         <div className="topline"><div><h1>{surface.photo?.name ?? 'Aero chainring'}</h1><p>{surface.photo ? view.scaled ? 'Calibrated photo' : 'Draft · Scale required' : 'PASS QUEST · 56T · Front face'}</p></div>
+          {view.scaled && !preview && !drawing && !tools.draft &&
+            <GuideSettings options={alignment} setOptions={setAlignment} lines={lines} change={changeGuides}/>}
           {narrow && <Button variant="default" size="xs" leftSection={<PanelRight/>} onClick={() => setDrawer(true)}>{editingField ? 'Marking field' : 'Inspector'}</Button>}
         </div>
         <Canvas key={JSON.stringify([projectSession, surface.photo?.name, surface.reference])} {...{ surface, tools, measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select }}
+          alignment={alignment} lines={lines} changeGuides={changeGuides}
           field={field} setups={machine.setups} editingField={editingField} onField={(next,done) => {
             setFieldPreview(done ? undefined : next)
             if (done && next) changeField(next)

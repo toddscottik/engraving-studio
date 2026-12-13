@@ -11,6 +11,8 @@ import type { Caption, Layer, Measured, Point, Transform } from './geometry'
 import { pointer, type usePen } from './ink'
 import { dragField, type MarkingField, type Setup } from './machine'
 import { MachineOverlay } from './MachineField'
+import { GuideLines, Rulers, rulerSize } from './Guides'
+import { alignMove, guidePosition, type Alignment, type Guide } from './alignment'
 
 type Props = {
   surface: Surface
@@ -22,6 +24,9 @@ type Props = {
   preview: boolean
   drawing: boolean
   guides: boolean
+  alignment:Alignment
+  lines:Guide[]
+  changeGuides:(lines:Guide[]) => void
   pen: ReturnType<typeof usePen>
   strokeWidth: number
   field?: MarkingField
@@ -33,7 +38,9 @@ type Props = {
 }
 type Drag = {
   pointerId: number
-  operation: 'template' | 'field' | 'pan' | 'move' | 'rotate' | 'bend' | 'resize'
+  operation: 'template' | 'field' | 'pan' | 'move' | 'rotate' | 'bend' | 'resize' | 'guide'
+  guide?: { axis:Guide['axis']; index:number; offset:number }
+  bounds?: Measured['bounds']
   machine?: { field?: MarkingField; handle: string }
   corner?: number
   box?: Measured['localBounds']
@@ -106,7 +113,10 @@ function Selection({ measured, unit }: { measured: Measured; unit: number }) {
 export function Canvas(props: Props) {
   const { area, measured, selected, templateMode, preview, drawing, guides, pen, strokeWidth, select, onTransform } = props
   const { surface, tools, field, editingField, onField } = props
-  const { width,height,offset,points:holes,diameter } = frame(surface)
+  const { width,height,offset,points:holes,diameter,scaled } = frame(surface)
+  const { alignment,lines,changeGuides } = props
+  const [moving,setMoving] = useState<{line:Guide; index:number; point:Point; outside:boolean}>()
+  const [hits,setHits] = useState<number[]>([])
   const draft = templateMode ? tools.draft : null
   const polygon = draft?.mode === 'Polygon' ? draft : null
   const [hover, setHover] = useState<{ points: Point[]; point: Point } | null>(null)
@@ -119,12 +129,16 @@ export function Canvas(props: Props) {
   const drag = useRef<Drag | null>(null)
   useEffect(() => {
     function cancel(e: KeyboardEvent) {
-      if (e.key === 'Escape' && drag.current?.machine) {
+      if (e.key !== 'Escape') return
+      if (drag.current?.guide) {
+        drag.current = null
+        setMoving(undefined)
+      } else if (drag.current?.machine) {
         drag.current = null
         onField(undefined,true)
       }
     }
-    if (editingField) window.addEventListener('keydown',cancel)
+    window.addEventListener('keydown',cancel)
     return () => window.removeEventListener('keydown',cancel)
   },[editingField,onField])
   const span = (surface.photo || surface.reference ? Math.max(width,height)*1.04 : 257) / zoom
@@ -135,12 +149,24 @@ export function Canvas(props: Props) {
   const setups = props.setups ?? []
   const selectedSetup = setups.find(s => s.layers.some(m => m.layer.id === selected))
   const stage = useElementSize<HTMLDivElement>()
-  const unit = span / (Math.min(stage.width, stage.height) || 600)
+  const showAlignment = scaled && !preview
+  const inset = showAlignment && alignment.rulers ? rulerSize : 0
+  const unit = span / Math.max(1,Math.min(stage.width,stage.height)-inset)
+  const viewSpan = span+inset*unit
+  const focus = { x:origin.x+center.x-inset*unit/2, y:origin.y+center.y-inset*unit/2 }
+  const start = { x:focus.x-stage.width*unit/2,y:focus.y-stage.height*unit/2 }
+  const view = { start,unit,width:stage.width,height:stage.height }
+  const visible = showAlignment && alignment.visible
+  const display = visible || moving ? [...lines] : []
+  if (moving) {
+    if (moving.outside) display.splice(moving.index,1)
+    else display[moving.index] = moving.line
+  }
   // Keep the numbers legible when manually separated setups overlap.
   const labels:Point[] = []
   function labelPosition(box:Setup['bounds'], size:MarkingField) {
-    const top = origin.y + center.y - stage.height * unit / 2
-    const left = origin.x + center.x - stage.width * unit / 2
+    const top = start.y+inset*unit
+    const left = start.x+inset*unit
     if (box.center.x+size.width/2 < left || box.center.y+size.height/2 < top) return
     const label = {
       x:Math.max(box.center.x-size.width/2,left+3*unit),
@@ -151,10 +177,30 @@ export function Canvas(props: Props) {
     labels.push(label)
     return label
   }
+  function guideAt(e:PointerEvent<SVGSVGElement>,guide:NonNullable<Drag['guide']>) {
+    const p = pointer(e)
+    const {axis,index,offset} = guide
+    const point = {x:(p.x-start.x)/unit,y:(p.y-start.y)/unit}
+    const outside = point.x < inset || point.y < inset || point.x > stage.width || point.y > stage.height
+    const position = guidePosition(p[axis]+offset,unit,e.altKey)
+    return { line:{axis,position},index,point,outside }
+  }
   function begin(e: PointerEvent<SVGSVGElement>) {
     if (e.button !== 0 || drag.current) return
     setHover(null)
     const target = e.target as Element
+    const ruler = target.closest('[data-ruler]')?.getAttribute('data-ruler')
+    const index = Number(target.closest('[data-guide]')?.getAttribute('data-guide') ?? target.getAttribute('data-marker') ?? lines.length)
+    if (ruler || index < lines.length) {
+      if (draft) return
+      const start = pointer(e)
+      const line = lines[index]
+      const axis = line?.axis ?? (ruler === 'x' ? 'y' : 'x')
+      const guide = { axis,index,offset:line && !ruler ? line.position-start[axis] : 0 }
+      drag.current = {pointerId:e.pointerId,operation:'guide',start,guide}
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
+    }
     if (editingField && !pan && (!field || target.closest('[data-machine]'))) {
       const handle = target.closest('[data-grip]')?.getAttribute('data-grip') ?? 'move'
       drag.current = { pointerId:e.pointerId, operation:'field', start:pointer(e), machine:{ field,handle } }
@@ -174,7 +220,7 @@ export function Canvas(props: Props) {
     const operation = hand || !layer ? 'pan' : handle === 'rotate' || handle === 'bend' || handle === 'resize' ? handle : 'move'
     if (layer && !hand) select(layer.id)
     drag.current = { pointerId: e.pointerId, operation, layer, start: pointer(e),
-      box: hit?.localBounds, corner: Number(grip?.getAttribute('data-corner')) }
+      bounds:hit?.bounds,box: hit?.localBounds, corner: Number(grip?.getAttribute('data-corner')) }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   function move(e: PointerEvent<SVGSVGElement>) {
@@ -187,6 +233,7 @@ export function Canvas(props: Props) {
       return
     }
     if (!d || d.pointerId !== e.pointerId) return
+    if (d.guide) return setMoving(guideAt(e,d.guide))
     const p = pointer(e)
     if (d.operation === 'template') return tools.gesture.update(p,false)
     const dx = p.x - d.start.x, dy = p.y - d.start.y
@@ -208,14 +255,31 @@ export function Canvas(props: Props) {
       const radians = layer.rotation * Math.PI / 180
       d.changes = bendBy(layer, (dx * Math.sin(radians) - dy * Math.cos(radians)) / unit)
     } else {
-      const limit = (n: number) => Math.max(-10000, Math.min(10000, Math.round(n * 10) / 10))
-      d.changes = { x: limit(layer.x + dx), y: limit(layer.y + dy) }
+      const targets = visible && alignment.snap && !e.altKey ? lines : []
+      const result = alignMove(layer,d.bounds,{x:dx,y:dy},targets,unit)
+      d.changes = result.position
+      setHits(result.hits)
     }
     onTransform(d.changes, false)
   }
   function finish(e: PointerEvent<SVGSVGElement>) {
     if (drag.current?.pointerId !== e.pointerId) return
     const { machine,start } = drag.current
+    if (drag.current.guide) {
+      const p = pointer(e)
+      if (e.type === 'pointerup' && Math.hypot(p.x-start.x,p.y-start.y) >= unit) {
+        const {index,line,outside} = guideAt(e,drag.current.guide)
+        const next = [...lines]
+        if (outside) {
+          if (lines[index]) changeGuides(lines.filter((_,i) => i !== index))
+        } else if (!lines.some(g => g.axis === line.axis && g.position === line.position)) {
+          next[index] = line
+          changeGuides(next)
+        }
+      }
+      setMoving(undefined)
+    }
+    setHits([])
     if (machine) {
       const p = pointer(e)
       const moved = e.type === 'pointerup' && Math.hypot(p.x-start.x,p.y-start.y) >= 2*unit
@@ -233,8 +297,10 @@ export function Canvas(props: Props) {
         onPointerLeave={() => setHover(null)}
         onDoubleClick={polygon && !pan ? tools.finishPolygon : undefined}
         data-redraw={templateMode && surface.boundary && surface.boundary.kind !== 'Polygon' && !pan ? true : undefined}
-        viewBox={[center.x + origin.x - span / 2, center.y + origin.y - span / 2, span, span].join(' ')}
-        {...(drawing ? pen.events : controls)}>
+        viewBox={[focus.x-viewSpan/2,focus.y-viewSpan/2,viewSpan,viewSpan].join(' ')}
+        {...(drawing ? {...pen.events,onPointerDown:(e:PointerEvent<SVGSVGElement>) => {
+          if (!(e.target as Element).closest('[data-ruler]')) pen.events.onPointerDown(e)
+        }} : controls)}>
         <defs>
           <pattern id="overflow" patternUnits="userSpaceOnUse" width="1.5" height="1.5">
             <rect width="1.5" height="1.5" fill="#d94221"/>
@@ -261,6 +327,8 @@ export function Canvas(props: Props) {
           </g>)}
           <path data-origin="" d="M-2.6 0H2.6 M0 -2.6V2.6" stroke="#347ab2" strokeWidth=".42" transform={`scale(${unit * 3})`}/>
         </g>}
+        {display.length > 0 && <GuideLines view={view} lines={display} hits={hits}
+          editing={moving?.outside ? undefined : moving?.index} interactive={!hand && !drawing && !editingField && !templateMode}/>}
         {templateMode && <TemplateOverlay tools={tools} unit={unit}
           cursor={hover && hover.points === polygon?.points && !pan ? hover.point : undefined}/>}
         {!templateMode && <g filter={preview ? 'url(#etched)' : undefined}>
@@ -284,9 +352,15 @@ export function Canvas(props: Props) {
             field={{...field,x:active.bounds.center.x,y:active.bounds.center.y}} editing={editingField && !hand}/>}
         </> : <MachineOverlay field={field} unit={unit} editing={editingField && !hand}/>)}
         {active && !templateMode && !hand && !drawing && !editingField && <Selection measured={active} unit={unit}/>}
+        {inset > 0 && <Rulers view={view} lines={display} bounds={drawing || editingField ? undefined : active?.bounds}/>}
       </svg>
+      {moving && <output className="drag-measurement" style={{
+        left:Math.max(65,Math.min(stage.width-65,moving.point.x)),
+        top:Math.max(45,Math.min(stage.height-22,moving.point.y-30)),
+      }}>{moving.outside ? (lines[moving.index] ? 'Remove guide' : 'Drag onto item') :
+        moving.line.axis.toUpperCase()+' '+moving.line.position.toFixed(2)+' mm'}</output>}
       {templateMode && tools.gesture.preview && <TemplateReadout tools={tools} unit={unit}
-        origin={{ x:origin.x+center.x, y:origin.y+center.y }}/>}
+        origin={focus}/>}
     </div>
     <div className="viewport">
       {!drawing && !preview && <>
