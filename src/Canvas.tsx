@@ -151,9 +151,11 @@ export function Canvas(props: Props) {
   const stage = useElementSize<HTMLDivElement>()
   const showAlignment = scaled && !preview
   const inset = showAlignment && alignment.rulers ? rulerSize : 0
-  const unit = span / Math.max(1,Math.min(stage.width,stage.height)-inset)
-  const viewSpan = span+inset*unit
-  const focus = { x:origin.x+center.x-inset*unit/2, y:origin.y+center.y-inset*unit/2 }
+  // Fit the item above the floating toolbar while the rulers span the full canvas.
+  const topPadding = 5, bottomPadding = 53
+  const unit = span / Math.max(1,Math.min(stage.width,stage.height-topPadding-bottomPadding)-inset)
+  const viewSpan = Math.max(1,Math.min(stage.width,stage.height))*unit
+  const focus = { x:origin.x+center.x-inset*unit/2, y:origin.y+center.y+(bottomPadding-topPadding-inset)*unit/2 }
   const start = { x:focus.x-stage.width*unit/2,y:focus.y-stage.height*unit/2 }
   const view = { start,unit,width:stage.width,height:stage.height }
   const visible = showAlignment && alignment.visible

@@ -95,7 +95,7 @@ aside { padding: 23px 20px; overflow-y: auto }
 .selecting [data-grip="e"], .selecting [data-grip="w"] { cursor: ew-resize }
 .topline p { margin-top: 3px }
 .work { position: relative; flex: 1; background: white; border: 1px solid var(--line); border-radius: 6px; overflow: hidden }
-.stage { position: absolute; inset: 5px 0 53px }
+.stage { position: absolute; inset: 0 }
 .stage [data-redraw] { cursor: crosshair }
 .drag-measurement { position: absolute; transform: translate(-50%,-50%); pointer-events: none; background: #152b3bee; color: white; border-radius: 6px; padding: 6px 10px; text-align: center; font-size: 12px; line-height: 1.5; white-space: pre }
 .drag-measurement span { display: block; color: #d3e6fb; font-size: 11px }
