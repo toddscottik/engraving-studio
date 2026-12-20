@@ -1,5 +1,7 @@
 # Engraving Studio
 
+**[Live Demo](https://toddscottik.github.io/engraving-studio/)**
+
 I built a browser-based laser engraving editor around a bicycle chainring. A caption has to follow a narrow arc, clear the bolt holes and keep its physical size at any zoom level.
 
 Calibrate a photo, mark the usable surface and position artwork in millimetres. Export a dimensioned SVG for engraving and a 1:1 PDF to check placement.
