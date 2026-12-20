@@ -1,0 +1,64 @@
+.inspector .mantine-SegmentedControl-label {
+  padding-inline: 3px;
+}
+.mantine-InputWrapper-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 5px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.swatches {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  padding-left: 2px;
+}
+.swatches button {
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  border: 1px solid #26374326;
+}
+.swatches button[aria-pressed='true'] {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+.status {
+  gap: 7px;
+  color: #237359;
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.warning {
+  color: #b6361b;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+dd {
+  text-align: right;
+  margin: 0;
+}
+.pad {
+  height: auto;
+  border: 1px solid #bbc6ce;
+  border-radius: 5px;
+}
+.actions {
+  margin-top: 16px;
+  justify-content: space-between;
+}

@@ -1,0 +1,132 @@
+@media (max-width: 950px) {
+  .pdf-label {
+    display: none;
+  }
+  .project-actions button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 900px) {
+  header {
+    height: 56px;
+    padding: 0 16px;
+    gap: 12px;
+  }
+  .history {
+    padding-left: 10px;
+  }
+  main {
+    height: calc(100dvh - 56px);
+    display: flex;
+    flex-direction: column;
+  }
+  .library {
+    border: 0;
+    padding: 10px 16px;
+    flex-shrink: 0;
+  }
+  .library > h2,
+  .layer-heading {
+    display: none;
+  }
+  .template-summary,
+  .draft-controls h2 {
+    display: none;
+  }
+  .draft-controls {
+    padding: 0;
+    margin-top: 6px;
+    border: 0;
+  }
+  .tools {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+  .tools button {
+    justify-content: center;
+    font-size: 13px;
+    padding: 0 3px;
+    gap: 6px;
+  }
+  .layers {
+    display: flex;
+    overflow: auto;
+    margin-top: 5px;
+  }
+  .layer {
+    flex-shrink: 0;
+    max-width: 70%;
+  }
+  .layer button:first-child {
+    height: 31px;
+  }
+  .workspace {
+    flex: 1;
+    padding: 0 12px;
+    min-height: 435px;
+  }
+  .topline {
+    padding: 10px 4px;
+  }
+  .topline button[aria-label='Rulers and guides'] {
+    padding-inline: 8px;
+  }
+  .topline button[aria-label='Rulers and guides'] .mantine-Button-label {
+    display: none;
+  }
+  .topline button[aria-label='Rulers and guides'] .mantine-Button-section {
+    margin: 0;
+  }
+  footer {
+    padding: 0 4px;
+    gap: 10px;
+  }
+}
+@media (max-width: 680px) {
+  header {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 16px;
+  }
+  .history {
+    margin-left: auto;
+    border: 0;
+  }
+  .project-actions {
+    width: 100%;
+    gap: 5px;
+  }
+  .export-action {
+    flex: 1;
+  }
+  .pdf-action {
+    flex: 0.6;
+  }
+  .project-actions button {
+    padding: 0 5px;
+    font-size: 13px;
+    flex: 1;
+  }
+  footer,
+  .topline p {
+    font-size: 13px;
+  }
+  .project-actions .mantine-Button-section {
+    display: none;
+  }
+  main {
+    height: calc(100dvh - 98px);
+  }
+  .tools {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .tools button {
+    height: 35px;
+  }
+  h1 {
+    font-size: 19px;
+  }
+  .units {
+    display: none;
+  }
+}

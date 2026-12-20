@@ -5,7 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "build": "pnpm typecheck && vite build",
+    "check": "pnpm format:check && pnpm lint && pnpm test && pnpm build && pnpm test:e2e",
+    "test:e2e": "playwright test",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "preview": "vite preview"
   },
@@ -32,11 +38,18 @@
     "zustand": "^5"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@types/clipper-lib": "^6.4.0",
+    "@types/node": "^24.19.5",
     "@types/opentype.js": "^1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
     "typescript": "^5.9",
+    "typescript-eslint": "^8.76.0",
     "vite": "^7"
   }
 }

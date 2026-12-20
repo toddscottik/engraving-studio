@@ -1,0 +1,55 @@
+.viewport {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid #d5dce0;
+  border-radius: 8px;
+  background: white;
+  padding: 3px;
+  gap: 2px;
+  box-shadow: 0 2px 6px #152b3b0d;
+}
+.viewport span {
+  min-width: 46px;
+  text-align: center;
+  font-size: 13px;
+}
+.viewport i {
+  height: 18px;
+  width: 1px;
+  background: var(--line);
+  margin: 0 3px;
+}
+footer {
+  min-height: 42px;
+  gap: 18px;
+  font-size: 12px;
+  padding: 0 3px;
+  color: var(--muted);
+}
+.field-key::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 15px;
+  border-top: 2px dashed #7545b4;
+  margin-right: 6px;
+}
+footer:has(.field-key) {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 4px;
+}
+.violation::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 9px;
+  background: #d94221;
+  border: 1px solid #b33215;
+  margin-right: 6px;
+}
+.units {
+  margin-left: auto;
+}

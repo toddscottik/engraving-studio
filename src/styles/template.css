@@ -1,0 +1,125 @@
+.template-summary,
+.draft-controls {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.template-summary h2,
+.draft-controls h2 {
+  margin-bottom: 8px;
+}
+.template-summary p:last-child {
+  margin-top: 14px;
+}
+.calibration {
+  margin: 18px 0 4px;
+}
+.calibration summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+.calibration summary::-webkit-details-marker {
+  display: none;
+}
+.calibration[open] summary {
+  margin-bottom: 6px;
+}
+.calibration[open] summary svg {
+  transform: rotate(180deg);
+}
+.calibration[open] {
+  margin-bottom: 10px;
+}
+.area-shapes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.area-shapes button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.area-shapes button:last-child {
+  grid-column: 1/-1;
+}
+.area-shapes button:nth-child(2) svg {
+  transform: scaleY(0.68);
+}
+.area-shapes button:hover {
+  background: var(--wash);
+}
+.area-shapes button[aria-pressed='true'] {
+  border-color: #438dcd;
+  background: #e7f2fc;
+  color: var(--accent);
+}
+.shape-fields {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.shape-fields .draft-actions {
+  gap: 4px;
+}
+.shape-fields .draft-actions button {
+  padding-inline: 9px;
+}
+.cutout,
+.draft-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.draft-actions {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.exclusion {
+  margin-top: 8px;
+  border-block-end: 1px solid var(--line);
+  padding-bottom: 4px;
+}
+.exclusion[data-selected='true'] .cutout {
+  background: #fff3e9;
+  border-radius: 6px;
+  margin-bottom: 7px;
+}
+.cutout button:last-child {
+  padding: 6px;
+  display: flex;
+}
+.edit-shape {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  text-align: left;
+  padding: 7px;
+  color: var(--ink);
+  font-weight: 500;
+}
+.edit-shape[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.edit-shape[aria-expanded='true'] {
+  color: #983b17;
+}
+.exclusion .mantine-NumberInput-label {
+  font-size: 12px;
+}
+.edit-shape:hover {
+  text-decoration: underline;
+}
+.clearance {
+  margin: 14px 0 6px;
+}

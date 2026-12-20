@@ -1,3 +1,12 @@
+/.idea/
+.DS_Store
+.env
+.env.*
+!.env.example
+coverage/
+test-results/
+playwright-report/
+*.log
 node_modules/
 .pnpm-store/
 tmp/pdfs/
@@ -5,3 +14,4 @@ output/pdf/
 dist/
 .taste-skill/
 *.tsbuildinfo
+/references/chainring/reference.png

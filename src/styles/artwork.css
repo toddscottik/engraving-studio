@@ -1,0 +1,88 @@
+.curve-help {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.radius {
+  align-items: end;
+}
+.radius p {
+  font-size: 12px;
+}
+.asset-title {
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+.pen-width {
+  font-size: 13px;
+  gap: 16px;
+  margin: 0 0 18px;
+}
+.pen-width output {
+  min-width: 59px;
+  text-align: right;
+}
+.caption {
+  margin-top: 18px;
+}
+.caption .mantine-TextInput-input {
+  font-size: 17px;
+  font-weight: 500;
+  height: 45px;
+  background: #f6f8fa;
+}
+.font-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 16px 0 8px;
+}
+.caption .mantine-TextInput-label,
+.font-actions > span {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+.font-options {
+  max-height: min(280px, 42dvh);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.font-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.font-actions span {
+  margin-right: auto;
+}
+.font-actions button {
+  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.font-actions button:hover {
+  text-decoration: underline;
+}
+.font-actions .lucide {
+  height: 14px;
+  width: 14px;
+}
+.font-sample {
+  display: inline-block;
+  font-size: 18px;
+  min-width: 27px;
+  text-align: center;
+  color: var(--accent);
+}
+.inspector .mantine-Select-input {
+  padding-inline-start: 42px;
+}
+.inspector .mantine-Select-section {
+  width: 40px;
+}

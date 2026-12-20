@@ -1,0 +1,71 @@
+header {
+  height: 66px;
+  padding: 0 24px;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  gap: 9px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.65px;
+  white-space: nowrap;
+}
+.history {
+  gap: 3px;
+  border-left: 1px solid var(--line);
+  padding-left: 18px;
+}
+.project-actions {
+  gap: 10px;
+  margin-left: auto;
+}
+.export-action {
+  display: flex;
+}
+.export-action button:disabled {
+  pointer-events: none;
+}
+.export-details {
+  padding: 6px 4px;
+  font-size: 12px;
+  color: #d3deeb;
+}
+.export-details dl {
+  margin: 0 0 8px;
+  gap: 4px 16px;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.export-details dd {
+  font-weight: 500;
+}
+.history button,
+.viewport button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 6px;
+}
+.history button:hover,
+.viewport button:hover,
+.layers button:hover,
+.tools button:not(.mantine-Button-root):hover {
+  background: var(--wash);
+}
+.notice {
+  padding: 8px 20px;
+  justify-content: center;
+  gap: 16px;
+  background: #fff3e1;
+}
+main {
+  height: calc(100dvh - 66px);
+  display: grid;
+  grid-template-columns: clamp(195px, 17vw, 260px) minmax(0, 1fr) clamp(284px, 22vw, 335px);
+}
+aside {
+  padding: 23px 20px;
+  overflow-y: auto;
+}

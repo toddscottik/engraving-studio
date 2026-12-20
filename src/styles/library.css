@@ -1,0 +1,78 @@
+.library {
+  border-right: 1px solid var(--line);
+}
+.library > h2 {
+  margin-bottom: 16px;
+}
+.tools,
+.layers {
+  display: grid;
+  gap: 4px;
+}
+.tools button,
+.layers button {
+  border-radius: 6px;
+  height: 40px;
+  padding: 0 10px;
+  gap: 11px;
+  font-size: 14px;
+  text-align: left;
+  min-width: 0;
+}
+.tools button:not(.mantine-Button-root) {
+  background: #f5f6f7;
+}
+.tools button .lucide {
+  color: #435463;
+}
+.layer-heading {
+  margin-top: 24px;
+  margin-bottom: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 21px;
+  justify-content: space-between;
+}
+.layer-heading span,
+.topline p,
+.units {
+  font-size: 12px;
+  color: var(--muted);
+}
+.layer {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  min-width: 0;
+}
+.layer:has([aria-pressed='true']) {
+  background: #e7f1fb;
+}
+.layer button:first-child {
+  flex: 1;
+  font-size: 13px;
+}
+.layer .remove {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  margin-right: 4px;
+  color: var(--muted);
+}
+.layer .remove:hover {
+  color: #b6361b;
+  background: #ffece7;
+}
+.layers button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.layers button[aria-pressed='true'],
+.viewport button[aria-pressed='true'] {
+  background: #e7f1fb;
+  color: var(--accent);
+}
+.layers .warning {
+  margin-left: auto;
+}

@@ -1,0 +1,60 @@
+.workspace {
+  background: var(--wash);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 18px;
+}
+.topline {
+  justify-content: space-between;
+  padding: 18px 4px 14px;
+  gap: 8px;
+}
+.topline > div {
+  min-width: 0;
+  margin-right: auto;
+}
+.guide-settings {
+  display: grid;
+  gap: 12px;
+  max-height: min(520px, 72dvh);
+  overflow-y: auto;
+}
+.guide-settings p {
+  font-size: 12px;
+}
+.guide-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.guide-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.guide-list {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+.guide-list .mantine-NumberInput-root {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 4px;
+}
+.guide-list .mantine-InputWrapper-label {
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.topline h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topline button {
+  flex-shrink: 0;
+}
