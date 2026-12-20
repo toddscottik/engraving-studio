@@ -4,7 +4,7 @@ import { Button, Checkbox, MantineProvider, Modal, NumberInput, SegmentedControl
 import { Aperture, Eye, ImagePlus, Layers, Minus, Pencil, Plus, Scan, Signature, Trash2, Type, Undo2, Upload } from 'lucide-react';
 import '@mantine/core/styles.css';
 import './workspace.css';
-import photo from '../../../references/chainring/reference.png';
+import photo from '../../../references/chainring/example.svg';
 import template from '../../../references/chainring/template.json';
 
 const { calibration, proposedArea } = template;

@@ -58,7 +58,7 @@ Keep the artwork fixed in item coordinates. Recalculate automatic groups after e
 - Load the supplied chainring image, apply the recorded calibration, and display the proposed upper sector. Place a curved caption there and adjust its radius.
 - Move part of a letter or a thick freehand stroke over the inner arc. Highlight the crossing, preserve the draft, and restore export eligibility when the design fits again. Exercise a separate template with a circular exclusion to check holes.
 - Save and reopen a design with the same placement and editable content. Zooming the editor must preserve exported dimensions.
-- Export a design containing an 18 mm wide mark. Check the imported width in laser software and measure the PDF mark printed at actual size. Verify registration by overlaying the real part on the paper template when available. These are future implementation checks.
+- Export a design containing an 18 mm wide mark. Check the imported width in laser software and measure the PDF mark printed at actual size. Verify registration by overlaying the real part on the paper template when available. The [digital acceptance report](acceptance.md) records the verified file dimensions. Laser software import, actual-size printing and physical registration are pending.
 
 ## Architecture and later scope
 

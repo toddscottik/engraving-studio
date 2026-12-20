@@ -1,6 +1,6 @@
 # PASS QUEST chainring reference
 
-The [original reference photo](reference.png) shows a black four-bolt aero chainring with 56 visible teeth. PASS QUEST lists a matching 56T family with a nominal 110 mm bolt-circle diameter. Several revisions share those specifications. The exact SKU and a dimensioned face drawing are unconfirmed. [Manufacturer specifications](https://pq-bike.com/collections/x110-bcd/products/shimano-110-bcd-r9200-r8100-r7100-closed-round-narrow-wide-chainring).
+The editor uses a [vector illustration](example.svg) made from the placement sheet paths in `chainringOutline`. The original 1600 × 1600 photo is optional and kept locally as `reference.png` beside its calibration data. The photo shows a black four-bolt aero chainring with 56 visible teeth. PASS QUEST lists a matching 56T family with a nominal 110 mm bolt-circle diameter. Several revisions share those specifications. The exact SKU and a dimensioned face drawing are unconfirmed. [Manufacturer specifications](https://pq-bike.com/collections/x110-bcd/products/shimano-110-bcd-r9200-r8100-r7100-closed-round-narrow-wide-chainring).
 
 ## Calibration
 
