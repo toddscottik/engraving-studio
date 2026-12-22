@@ -50,6 +50,7 @@ type Editor = {
   future: Design[]
   select: (id: string) => void
   commit: (next: Design, selected?: string) => void
+  replace: (next: Design, selected?: string) => void
   undo: () => void
   redo: () => void
 }
@@ -69,6 +70,16 @@ export const useEditor = create<Editor>((set) => ({
       design,
       selected: selection(design, selected ?? state.selected),
     })),
+  // Merchant document boundaries start a new undo/redo history so an older
+  // design cannot be restored without the metadata or file that came with it.
+  // Personal document replacements use commit and stay undoable.
+  replace: (design, selected) =>
+    set({
+      past: [],
+      future: [],
+      design,
+      selected: selection(design, selected ?? ''),
+    }),
   undo: () =>
     set((state) => {
       const design = state.past.at(-1)

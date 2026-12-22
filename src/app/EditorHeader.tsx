@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button, Menu } from '@mantine/core'
-import { ChevronDown, Eye, FolderOpen, ImagePlus, Redo2, Save, Undo2 } from 'lucide-react'
+import { ChevronDown, Eye, FolderOpen, ImagePlus, Redo2, Save, Tag, Undo2 } from 'lucide-react'
 import { useEditor } from '../store'
 
 type Props = {
@@ -12,6 +12,8 @@ type Props = {
   togglePreview: () => void
   newPhoto: () => void
   openProject: () => void
+  openMerchant: () => void
+  openMerchantFile: () => void
   save: () => void
   children: ReactNode
 }
@@ -25,6 +27,8 @@ export function EditorHeader({
   togglePreview,
   newPhoto,
   openProject,
+  openMerchant,
+  openMerchantFile,
   save,
   children,
 }: Props) {
@@ -74,6 +78,12 @@ export function EditorHeader({
             </Menu.Item>
             <Menu.Item leftSection={<Save />} disabled={marking || editing} onClick={save}>
               Save project
+            </Menu.Item>
+            <Menu.Item leftSection={<Tag />} onClick={openMerchant}>
+              Merchant authoring
+            </Menu.Item>
+            <Menu.Item leftSection={<FolderOpen />} onClick={openMerchantFile}>
+              Open merchant file
             </Menu.Item>
             {marking && <Menu.Label>Finish or cancel the current marking to save.</Menu.Label>}
           </Menu.Dropdown>

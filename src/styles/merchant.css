@@ -1,0 +1,112 @@
+.merchant-panel {
+  display: grid;
+  gap: 14px;
+}
+.merchant-section {
+  display: grid;
+  gap: 8px;
+}
+.merchant-actions,
+.merchant-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.merchant-error {
+  margin: 0;
+}
+.merchant-layer,
+.merchant-finish,
+.merchant-provenance {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fafbfc;
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.merchant-layer-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.merchant-layer-head strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.merchant-layer-head span {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.merchant-panel fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.merchant-panel legend {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 5px;
+  padding: 0;
+}
+.merchant-permissions,
+.merchant-fonts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+.merchant-permissions legend,
+.merchant-fonts legend {
+  grid-column: 1 / -1;
+}
+.merchant-caption-rules {
+  display: grid;
+  gap: 8px;
+}
+.merchant-review {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+.merchant-review-state {
+  font-size: 12px;
+  margin: 0;
+}
+.merchant-review-state[data-review-status='stale'] {
+  color: #b6361b;
+}
+.merchant-eligibility {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.merchant-section h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 4px 0 0;
+}
+.merchant-eligibility-state {
+  font-size: 14px;
+  color: var(--ink);
+}
+.merchant-eligibility[data-eligible='true'] .merchant-eligibility-state {
+  color: #237359;
+}
+.merchant-eligibility[data-eligible='false'] .merchant-eligibility-state {
+  color: #b6361b;
+}
+.merchant-issues {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  display: grid;
+  gap: 4px;
+}

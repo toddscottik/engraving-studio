@@ -13,10 +13,18 @@ type Options = {
   layers: Pick<ReturnType<typeof useLayers>, 'add' | 'placement'>
   onOpened: (design: Design) => void
   setMessage: (message: string) => void
+  merchantActive: () => boolean
 }
 
-export function useProjectFiles({ fonts, area, layers: { add, placement }, onOpened, setMessage }: Options) {
-  const { design, commit } = useEditor()
+export function useProjectFiles({
+  fonts,
+  area,
+  layers: { add, placement },
+  onOpened,
+  setMessage,
+  merchantActive,
+}: Options) {
+  const { design, commit, replace } = useEditor()
   const upload = useRef<HTMLInputElement>(null)
   const project = useRef<HTMLInputElement>(null)
   const [projectSession, setProjectSession] = useState(0)
@@ -49,7 +57,11 @@ export function useProjectFiles({ fonts, area, layers: { add, placement }, onOpe
         const nextArea = engravingArea(next.surface, next.sector)
         const checked = next.layers.map((layer) => measure(layer, nextArea, fonts))
         const issue = checked.find((m) => !m.valid)
-        commit(next, issue?.layer.id ?? next.layers.at(-1)?.id)
+        const selected = issue?.layer.id ?? next.layers.at(-1)?.id
+        // Leaving an active merchant document clears its history; a personal
+        // project replacement can still be undone.
+        if (merchantActive()) replace(next, selected)
+        else commit(next, selected)
         setProjectSession((n) => n + 1)
         onOpened(next)
         setMessage('')

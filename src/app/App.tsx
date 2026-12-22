@@ -23,13 +23,15 @@ import { useEditor } from '../store'
 import { engravingArea, frame } from '../geometry/surface'
 import { useEditorMode } from './useEditorMode'
 import { useProjectFiles } from '../project/useProjectFiles'
+import { MerchantPanel } from '../editor/merchant/MerchantPanel'
+import { useMerchantAuthoring } from '../merchant/useMerchantAuthoring'
 
 export function App({ fonts }: { fonts: Fonts }) {
   const { design, selected, select, commit } = useEditor()
   const { layers, surface } = design
   const { scaled } = frame(surface)
   const mode = useEditorMode(scaled)
-  const { templateMode, preview, drawing, editingField, guides, narrow } = mode
+  const { templateMode, merchantMode, preview, drawing, editingField, guides, narrow } = mode
   const [transform, setTransform] = useState<Transform | null>(null)
   const [fieldPreview, setFieldPreview] = useState<MarkingField>()
   const [pad, setPad] = useState(false)
@@ -37,7 +39,26 @@ export function App({ fonts }: { fonts: Fonts }) {
   const [message, setMessage] = useState('')
   const pen = usePen()
   const library = useFontLibrary()
-  const template = useTemplateTools(mode.closeDrawer, () => mode.switchInspector(true))
+  let resetMerchant = () => {}
+  let merchantActive = () => false
+  const template = useTemplateTools(
+    mode.closeDrawer,
+    () => mode.switchInspector(true),
+    () => resetMerchant(),
+    () => merchantActive(),
+  )
+  const merchant = useMerchantAuthoring({
+    fonts,
+    setMessage,
+    onOpened(next) {
+      template.resetForSurface(next.surface)
+      setTransform(null)
+      setFieldPreview(undefined)
+      mode.switchInspector('merchant')
+    },
+  })
+  resetMerchant = merchant.reset
+  merchantActive = () => merchant.active
   const tools = template.canvas
 
   const area = useMemo(() => engravingArea(tools.surface, tools.sector), [tools.surface, tools.sector])
@@ -62,7 +83,9 @@ export function App({ fonts }: { fonts: Fonts }) {
     area,
     layers: artwork,
     setMessage,
+    merchantActive: () => merchant.active,
     onOpened(next) {
+      merchant.reset()
       template.resetForSurface(next.surface)
       setTransform(null)
       setFieldPreview(undefined)
@@ -100,12 +123,12 @@ export function App({ fonts }: { fonts: Fonts }) {
     <>
       <SegmentedControl
         fullWidth
-        data={['Artwork', 'Template']}
-        value={templateMode ? 'Template' : 'Artwork'}
+        data={['Artwork', 'Template', 'Merchant']}
+        value={templateMode ? 'Template' : merchantMode ? 'Merchant' : 'Artwork'}
         disabled={drawing}
         onChange={(tab) => {
           template.cancel()
-          mode.switchInspector(tab === 'Template')
+          mode.switchInspector(tab === 'Template' ? 'template' : tab === 'Merchant' ? 'merchant' : 'artwork')
         }}
       />
       {templateMode ? (
@@ -123,6 +146,8 @@ export function App({ fonts }: { fonts: Fonts }) {
           <Field label="Stroke width" value={strokeWidth} min={0.1} max={8} change={setStrokeWidth} />
           <p>Draw directly on the item. Finish to group your strokes as one layer.</p>
         </>
+      ) : merchantMode ? (
+        <MerchantPanel merchant={merchant} layers={layers} />
       ) : active ? (
         <ArtworkInspector key={projectSession + ':' + active.layer.id} {...{ active, library, patch }} />
       ) : (
@@ -157,6 +182,15 @@ export function App({ fonts }: { fonts: Fonts }) {
         togglePreview={mode.togglePreview}
         newPhoto={template.photo.open}
         openProject={files.openProject}
+        openMerchant={() => {
+          template.cancel()
+          mode.switchInspector('merchant')
+        }}
+        openMerchantFile={() => {
+          template.cancel()
+          mode.switchInspector('merchant')
+          merchant.openFile()
+        }}
         save={files.save}
       >
         <ExportButtons
@@ -169,6 +203,7 @@ export function App({ fonts }: { fonts: Fonts }) {
       </EditorHeader>
       <ReferencePhotoInput {...template.photo} />
       <input hidden type="file" aria-label="Project file" {...files.projectInput} />
+      <input hidden type="file" aria-label="Merchant file" {...merchant.fileInput} />
       <input hidden type="file" aria-label="SVG artwork" {...files.svgInput} />
       {message && (
         <div className="notice" role="alert">

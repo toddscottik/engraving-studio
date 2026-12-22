@@ -4,7 +4,7 @@
 
 The original calibration photo (`references/chainring/reference.png`) was downloaded from the internet. Its original URL, photographer and redistribution terms are undocumented. The [calibration notes](../references/chainring/README.md) cite PASS QUEST for the nominal bolt-circle diameter only.
 
-The editor and [prototype](prototype/workspace.html) use a [vector illustration](../references/chainring/example.svg) based on the measured contours. The photo stays local and is excluded from new builds. Earlier Git commits still contain it.
+The editor and [prototype](prototype/workspace.html) use a [vector illustration](../references/chainring/example.svg) based on the measured contours. The browser test fixture `tests/fixtures/chainring.png` is a 1600 × 1600 rasterization of that bundled illustration, not the original photo. The photo stays local and is excluded from new builds. Earlier Git commits still contain it.
 
 The [early caption mockup](chainring-editor-mockup.png) is a design concept generated with ChatGPT, according to its embedded content credentials. Those credentials do not identify the source of the calibration photo.
 

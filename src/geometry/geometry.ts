@@ -166,7 +166,7 @@ function lettering(layer: Caption, fonts: Fonts) {
   )
   const length = widths.reduce((a, b) => a + b, 0)
   let cursor = -length / 2
-  const shapes: paper.PathItem[] = []
+  const shapes: paper.CompoundPath[] = []
   let descent = 0
   letters.forEach(({ data, advance }, i) => {
     const center = cursor + (advance * scale) / 2
@@ -194,23 +194,37 @@ function lettering(layer: Caption, fonts: Fonts) {
   return { shapes, error, baseline: { length, descent } }
 }
 
+function hasEngravingArea(shape: paper.CompoundPath) {
+  if (shape.bounds.width <= 1e-6 || shape.bounds.height <= 1e-6) return false
+  if (Math.abs(shape.area) > 1e-6) return true
+  // Disjoint contours can have opposite signed areas. Resolve the nonzero fill
+  // only in the ambiguous case, without changing the original paths for export.
+  const fill = shape.unite(new paper.Path({ insert: false }), { insert: false })
+  return (fill instanceof paper.Path || fill instanceof paper.CompoundPath) && Math.abs(fill.area) > 1e-6
+}
+
 export function measure(layer: Layer, area: paper.PathItem, fonts: Fonts) {
   const origin = new paper.Point(0, 0)
-  const { shapes, error, baseline } =
-    layer.type === 'text'
-      ? lettering(layer, fonts)
-      : {
-          baseline: undefined,
-          shapes:
-            layer.type === 'drawing'
-              ? layer.lines.map((line) => new paper.CompoundPath(penPath(line, layer.pen)))
-              : layer.paths.map((path) => new paper.CompoundPath(path)),
-          error: '',
-        }
+  const {
+    shapes,
+    error: layerError,
+    baseline,
+  } = layer.type === 'text'
+    ? lettering(layer, fonts)
+    : {
+        baseline: undefined,
+        shapes:
+          layer.type === 'drawing'
+            ? layer.lines.map((line) => new paper.CompoundPath(penPath(line, layer.pen)))
+            : layer.paths.map((path) => new paper.CompoundPath(path)),
+        error: '',
+      }
+  let error = layerError
   const paths: string[] = []
   const outside: string[] = []
   let bounds: paper.Rectangle | undefined
   let localBounds: paper.Rectangle | undefined
+  let filled = false
   for (const shape of shapes) {
     if (layer.type !== 'text') shape.scale(layer.scale, origin)
     localBounds = localBounds ? localBounds.unite(shape.bounds) : shape.bounds.clone()
@@ -218,11 +232,13 @@ export function measure(layer: Layer, area: paper.PathItem, fonts: Fonts) {
     shape.translate(new paper.Point(layer.x, layer.y))
     bounds = bounds ? bounds.unite(shape.bounds) : shape.bounds.clone()
     paths.push(shape.pathData)
+    filled ||= hasEngravingArea(shape)
     const overhang = shape.subtract(area, { insert: false })
     if (!overhang.isEmpty() && overhang.bounds.width > 0.00001 && overhang.bounds.height > 0.00001) {
       outside.push(overhang.pathData)
     }
   }
+  if (!error && !filled) error = 'Artwork has no filled engraving area.'
   return {
     layer,
     paths,

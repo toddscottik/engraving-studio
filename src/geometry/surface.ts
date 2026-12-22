@@ -5,33 +5,32 @@ import example from '../../references/chainring/template.json' with { type: 'jso
 import { sectorPath, toItem, toPhoto, type Point, type Sector } from './geometry.ts'
 
 const point = z.object({ x: z.number(), y: z.number() })
-const shape = z
+export const photoSchema = z.object({
+  name: z.string(),
+  src: z.string().regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+})
+export const shapeSchema = z
   .object({
     kind: z.enum(['Rectangle', 'Ellipse', 'Polygon', 'Circle']),
     points: z.array(point).min(2),
   })
   .refine((s) => (s.kind === 'Polygon' ? s.points.length >= 3 : s.points.length === 2))
-const reference = z
+export const referenceSchema = z
   .object({ pixels: z.array(point), mm: z.number().positive() })
   .refine((r) => r.pixels.length === 2 || r.pixels.length === 4)
 export const surfaceSchema = z.object({
-  photo: z
-    .object({
-      name: z.string(),
-      src: z.string().regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/),
-      width: z.number().int().positive(),
-      height: z.number().int().positive(),
-    })
-    .optional(),
-  reference: reference.optional(),
+  photo: photoSchema.optional(),
+  reference: referenceSchema.optional(),
   // Undefined uses the ring sector, null is an unmarked photo.
-  boundary: shape.nullable().optional(),
-  exclusions: z.array(shape),
+  boundary: shapeSchema.nullable().optional(),
+  exclusions: z.array(shapeSchema),
   clearance: z.number().min(0).max(100),
 })
 export type Surface = z.infer<typeof surfaceSchema>
-export type Shape = z.infer<typeof shape>
-export type Reference = z.infer<typeof reference>
+export type Shape = z.infer<typeof shapeSchema>
+export type Reference = z.infer<typeof referenceSchema>
 export const exampleSurface: Surface = { exclusions: [], clearance: 0 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)

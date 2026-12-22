@@ -1,6 +1,6 @@
 import paper from 'paper'
 import { z } from 'zod'
-import { exampleSurface, frame, surfaceSchema } from '../geometry/surface.ts'
+import { exampleSurface, frame, surfaceSchema, type Surface } from '../geometry/surface.ts'
 import type { Design } from '../store'
 import { fontNames } from '../geometry/geometry.ts'
 import { fieldSchema } from '../editor/machine/machine.ts'
@@ -29,6 +29,37 @@ const customFont = z.object({
     .max(128),
 })
 const currentVersion = 3
+export const sectorSchema = z
+  .object({
+    inner: z.number().min(0.1),
+    outer: z.number().max(10000),
+    angle: z.number().min(-180).max(180),
+    sweep: z.number().min(1).max(360),
+  })
+  .refine((s) => s.outer - s.inner >= 0.1 - 1e-8)
+export const layerSchema = z.discriminatedUnion('type', [
+  base.extend({
+    type: z.literal('text'),
+    text: z.string().max(128),
+    size: z.number().min(1).max(60),
+    font: z.union([z.enum(fontNames), customFont]).default('Inter'),
+    spacing: z.number().min(-5).max(30).default(0),
+    curved: z.boolean(),
+    direction: z.enum(['up', 'down']).default('up'),
+    radius: z.number().min(5).max(1000),
+  }),
+  graphic.extend({
+    type: z.literal('drawing'),
+    lines: z.array(z.array(point).min(1)).min(1),
+    pen: z.number().min(0.1).max(8),
+  }),
+  // Older files only have outlines. Original XML is archival data, never rendered.
+  graphic.extend({
+    type: z.literal('svg'),
+    paths: z.array(z.string().min(1)).min(1),
+    sourceSvg: z.string().optional(),
+  }),
+])
 const project = z.object({
   version: z.union([z.literal(1), z.literal(2), z.literal(currentVersion)]),
   units: z.literal('mm').optional(),
@@ -37,45 +68,30 @@ const project = z.object({
     surface: surfaceSchema.optional(),
     markingField: fieldSchema.optional(),
     guides: z.array(guideSchema).optional(),
-    sector: z
-      .object({
-        inner: z.number().min(0.1),
-        outer: z.number().max(10000),
-        angle: z.number().min(-180).max(180),
-        sweep: z.number().min(1).max(360),
-      })
-      .refine((s) => s.outer - s.inner >= 0.1 - 1e-8),
-    layers: z
-      .array(
-        z.discriminatedUnion('type', [
-          base.extend({
-            type: z.literal('text'),
-            text: z.string().max(128),
-            size: z.number().min(1).max(60),
-            font: z.union([z.enum(fontNames), customFont]).default('Inter'),
-            spacing: z.number().min(-5).max(30).default(0),
-            curved: z.boolean(),
-            direction: z.enum(['up', 'down']).default('up'),
-            radius: z.number().min(5).max(1000),
-          }),
-          graphic.extend({
-            type: z.literal('drawing'),
-            lines: z.array(z.array(point).min(1)).min(1),
-            pen: z.number().min(0.1).max(8),
-          }),
-          // Older files only have outlines. Original XML is archival data, never rendered.
-          graphic.extend({
-            type: z.literal('svg'),
-            paths: z.array(z.string().min(1)).min(1),
-            sourceSvg: z.string().optional(),
-          }),
-        ]),
-      )
-      .refine((rows) => new Set(rows.map((r) => r.id)).size === rows.length),
+    sector: sectorSchema,
+    layers: z.array(layerSchema).refine((rows) => new Set(rows.map((r) => r.id)).size === rows.length),
   }),
 })
 
 export class ProjectError extends Error {}
+
+// Shared by personal projects and merchant presets so both validate the same
+// calibration and stored artwork geometry.
+export function validateDesignGeometry(surface: Surface, layers: Design['layers']) {
+  try {
+    frame(surface)
+  } catch {
+    throw new ProjectError('The saved calibration points or reference size are invalid.')
+  }
+  for (const layer of layers) {
+    if (layer.type === 'svg') layer.paths.forEach(validatePath)
+    if (layer.type === 'text' && typeof layer.font !== 'string') {
+      if (layer.font.glyphs.length !== Array.from(layer.text.normalize()).length)
+        throw Error('Invalid lettering')
+      for (const glyph of layer.font.glyphs) if (glyph.data) validatePath(glyph.data)
+    }
+  }
+}
 
 function checkedProject(value: unknown) {
   const file = project.parse(value)
@@ -84,19 +100,7 @@ function checkedProject(value: unknown) {
   if ((version >= 2 && !design.surface) || (template === 'photo') !== !!design.surface?.photo)
     throw new ProjectError('The project is missing its template or reference photo.')
   const surface = design.surface ?? exampleSurface
-  try {
-    frame(surface)
-  } catch {
-    throw new ProjectError('The saved calibration points or reference size are invalid.')
-  }
-  for (const layer of design.layers) {
-    if (layer.type === 'svg') layer.paths.forEach(validatePath)
-    if (layer.type === 'text' && typeof layer.font !== 'string') {
-      if (layer.font.glyphs.length !== Array.from(layer.text.normalize()).length)
-        throw Error('Invalid lettering')
-      for (const glyph of layer.font.glyphs) if (glyph.data) validatePath(glyph.data)
-    }
-  }
+  validateDesignGeometry(surface, design.layers)
   return { ...file, design: { ...design, surface } }
 }
 

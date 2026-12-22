@@ -24,6 +24,24 @@ const mark: Artwork = {
   color: '#ffffff',
 }
 
+test('measure rejects point and line paths without fill while accepting expanded strokes', () => {
+  const strokeLayer = { ...mark, paths: [expandStroke(new paper.CompoundPath('M-15 0H15'), 2).pathData] }
+  assert.ok(measure(strokeLayer, sector, fonts).valid)
+  for (const path of ['M0 0', 'M0 0H2']) {
+    const result = measure({ ...mark, paths: [path] }, sector, fonts)
+    assert.equal(result.valid, false, path)
+    assert.match(result.error, /artwork/i)
+  }
+})
+
+test('opposite winding cancels only where contours overlap', () => {
+  const squares = measure({ ...mark, y: -85, paths: ['M0 0H2V2H0Z M4 0V2H6V0Z'] }, sector, fonts)
+  assert.ok(squares.valid)
+  assert.ok(artworkSvg([squares]).includes(squares.paths[0]))
+  const cancelled = measure({ ...mark, y: -85, paths: ['M0 0H2V2H0Z M0 0V2H2V0Z'] }, sector, fonts)
+  assert.equal(cancelled.valid, false)
+})
+
 test('a rotated stroke crosses the ring even when its centerline fits', () => {
   assert.ok(measure(mark, sector, fonts).valid)
   const rotated = { ...mark, rotation: 12 }

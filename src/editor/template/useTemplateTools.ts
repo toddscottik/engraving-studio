@@ -25,8 +25,13 @@ async function loadPhoto(file: File) {
   return { src, name: file.name, ...(await photoSize(src)) }
 }
 
-export function useTemplateTools(closeDrawer: () => void, showTemplate: () => void) {
-  const { design, commit } = useEditor()
+export function useTemplateTools(
+  closeDrawer: () => void,
+  showTemplate: () => void,
+  onNewDesign: () => void = () => {},
+  merchantActive: () => boolean = () => false,
+) {
+  const { design, commit, replace } = useEditor()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState('')
   const [method, setMethod] = useState<'Distance' | 'Diameter'>('Distance')
@@ -73,17 +78,28 @@ export function useTemplateTools(closeDrawer: () => void, showTemplate: () => vo
     showTemplate()
     try {
       const photo = await loadPhoto(file)
+      if (useEditor.getState().design !== design) {
+        setError('The design changed while opening this photo. Open it again to replace your edits.')
+        return
+      }
       const next = { ...exampleSurface, photo, boundary: null }
-      commit({ layers: [], surface: next, sector: initialSector })
+      const replacement = { layers: [], surface: next, sector: initialSector }
+      // A merchant document starts a new history; personal replacement stays undoable.
+      if (merchantActive()) replace(replacement)
+      else commit(replacement)
       resetForSurface(next)
+      onNewDesign()
     } catch {
       setError('Open a valid PNG, JPEG or WebP photo.')
     }
   }
 
   function restoreExample() {
-    commit({ surface: exampleSurface, sector: initialSector, layers: [] })
+    const design = { surface: exampleSurface, sector: initialSector, layers: [] }
+    if (merchantActive()) replace(design)
+    else commit(design)
     resetForSurface(exampleSurface)
+    onNewDesign()
   }
 
   function start(mode: Draft['mode'], exclusion?: number) {

@@ -1,8 +1,12 @@
 import { useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
 
+export type InspectorTab = 'artwork' | 'template' | 'merchant'
+
 export function useEditorMode(scaled: boolean) {
-  const [templateMode, setTemplateMode] = useState(false)
+  const [inspector, setInspector] = useState<InspectorTab>('artwork')
+  const templateMode = inspector === 'template'
+  const merchantMode = inspector === 'merchant'
   const [guides, setGuides] = useState(true)
   const [preview, setPreview] = useState(false)
   const [drawing, setDrawing] = useState(false)
@@ -12,12 +16,15 @@ export function useEditorMode(scaled: boolean) {
   const narrow = useMediaQuery('(max-width: 900px)')
 
   function editArtwork() {
+    setInspector('artwork')
     setEditingField(false)
     setPreview(false)
   }
-  function switchInspector(template: boolean) {
-    setTemplateMode(template)
-    editArtwork()
+  function switchInspector(tab: boolean | InspectorTab) {
+    const next = typeof tab === 'boolean' ? (tab ? 'template' : 'artwork') : tab
+    setInspector(next)
+    setEditingField(false)
+    setPreview(false)
   }
   function togglePreview() {
     setEditingField(false)
@@ -35,7 +42,9 @@ export function useEditorMode(scaled: boolean) {
   }
 
   return {
+    inspector,
     templateMode,
+    merchantMode,
     preview,
     drawing,
     editingField,
