@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NumberInput } from '@mantine/core'
 
 type FieldProps = {
@@ -21,6 +21,14 @@ export function Field({
   commitOnBlur,
 }: FieldProps) {
   const [draft, setDraft] = useState<number | string | null>(null)
+  useEffect(() => {
+    setDraft((current) => {
+      if (current === null) return current
+      if (typeof current === 'number' && current === value) return current
+      if (typeof current === 'string' && current.trim() !== '' && Number(current) === value) return current
+      return null
+    })
+  }, [value])
   function apply(n: number | string | null) {
     if (typeof n === 'number' && n !== value) change(Math.min(max, Math.max(min, n)))
     setDraft(null)

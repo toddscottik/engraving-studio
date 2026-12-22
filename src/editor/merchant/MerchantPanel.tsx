@@ -1,4 +1,5 @@
 import { Button, TextInput } from '@mantine/core'
+import { Eye } from 'lucide-react'
 import type { Layer } from '../../geometry/geometry'
 import type { MerchantAuthoring } from '../../merchant/useMerchantAuthoring'
 import { MerchantFinishes } from './MerchantFinishes'
@@ -6,7 +7,17 @@ import { MerchantLayers } from './MerchantLayers'
 import { MerchantProvenance } from './MerchantProvenance'
 import { MerchantVariantPanel } from './MerchantVariantPanel'
 
-export function MerchantPanel({ merchant, layers }: { merchant: MerchantAuthoring; layers: Layer[] }) {
+export function MerchantPanel({
+  merchant,
+  layers,
+  onPreview,
+  previewPending,
+}: {
+  merchant: MerchantAuthoring
+  layers: Layer[]
+  onPreview: () => void
+  previewPending: boolean
+}) {
   const { meta } = merchant
   if (!meta) {
     return (
@@ -40,6 +51,15 @@ export function MerchantPanel({ merchant, layers }: { merchant: MerchantAuthorin
         </Button>
         <Button size="xs" variant="default" disabled={!merchant.variant} onClick={merchant.saveVariant}>
           Save merchant variant
+        </Button>
+        <Button
+          size="xs"
+          variant="default"
+          leftSection={<Eye />}
+          disabled={!merchant.draft || !!merchant.draftError || previewPending}
+          onClick={onPreview}
+        >
+          Preview as shopper
         </Button>
         <Button size="xs" variant="subtle" onClick={merchant.openFile}>
           Open merchant file

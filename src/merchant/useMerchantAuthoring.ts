@@ -75,6 +75,7 @@ export function useMerchantAuthoring({ fonts, setMessage, onOpened }: Options) {
   const [variant, setVariant] = useState<MerchantVariant | null>(null)
   const [reviewer, setReviewer] = useState('')
   const [reviewNote, setReviewNote] = useState('')
+  const [pendingCount, setPendingCount] = useState(0)
   const input = useRef<HTMLInputElement>(null)
 
   const compiled = useMemo((): { draft?: MerchantDraft; error: string } => {
@@ -204,6 +205,7 @@ export function useMerchantAuthoring({ fonts, setMessage, onOpened }: Options) {
   }
 
   async function loadFile(file: File) {
+    setPendingCount((count) => count + 1)
     const openedDesign = useEditor.getState().design
     try {
       const text = await file.text()
@@ -247,6 +249,8 @@ export function useMerchantAuthoring({ fonts, setMessage, onOpened }: Options) {
           ? error.message
           : 'Could not open this merchant file. Choose a valid merchant draft or variant .json file.',
       )
+    } finally {
+      setPendingCount((count) => Math.max(0, count - 1))
     }
   }
 
@@ -287,6 +291,7 @@ export function useMerchantAuthoring({ fonts, setMessage, onOpened }: Options) {
 
   return {
     active: meta !== null,
+    pending: pendingCount > 0,
     meta,
     variant,
     draft: compiled.draft,

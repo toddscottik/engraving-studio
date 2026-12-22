@@ -25,6 +25,8 @@ import { useEditorMode } from './useEditorMode'
 import { useProjectFiles } from '../project/useProjectFiles'
 import { MerchantPanel } from '../editor/merchant/MerchantPanel'
 import { useMerchantAuthoring } from '../merchant/useMerchantAuthoring'
+import type { MerchantVariant } from '../merchant/variant'
+import { ShopperPreview } from '../shopper/ShopperPreview'
 
 export function App({ fonts }: { fonts: Fonts }) {
   const { design, selected, select, commit } = useEditor()
@@ -37,6 +39,7 @@ export function App({ fonts }: { fonts: Fonts }) {
   const [pad, setPad] = useState(false)
   const [strokeWidth, setStrokeWidth] = useState(0.9)
   const [message, setMessage] = useState('')
+  const [shopperPreview, setShopperPreview] = useState<MerchantVariant | null>(null)
   const pen = usePen()
   const library = useFontLibrary()
   let resetMerchant = () => {}
@@ -93,6 +96,7 @@ export function App({ fonts }: { fonts: Fonts }) {
     },
   })
   const { projectSession } = files
+  const pendingReplacement = files.pending || merchant.pending || template.pending
 
   const [alignment, setAlignment] = useState({ rulers: true, visible: true, snap: true })
   const lines = design.guides ?? []
@@ -108,6 +112,24 @@ export function App({ fonts }: { fonts: Fonts }) {
     if (pen.lines.length) artwork.addDrawing(pen.lines, strokeWidth, 'Freehand drawing')
     pen.clear()
     mode.endDrawing()
+  }
+  function openShopperPreview() {
+    const draft = merchant.draft
+    if (!draft || merchant.draftError || pendingReplacement) return
+    const selected = merchant.meta?.finishId ?? ''
+    const finishId = draft.finishes.some(
+      (finish) => finish.id === selected && finish.id.length > 0 && finish.id.length <= 128,
+    )
+      ? selected
+      : ''
+    setShopperPreview({
+      kind: 'merchant-variant',
+      version: 1,
+      units: 'mm',
+      preset: draft,
+      finishId,
+      review: { status: 'unreviewed' },
+    })
   }
   const exportBlocked = templateMode
     ? 'Switch to Artwork to export.'
@@ -147,7 +169,12 @@ export function App({ fonts }: { fonts: Fonts }) {
           <p>Draw directly on the item. Finish to group your strokes as one layer.</p>
         </>
       ) : merchantMode ? (
-        <MerchantPanel merchant={merchant} layers={layers} />
+        <MerchantPanel
+          merchant={merchant}
+          layers={layers}
+          onPreview={openShopperPreview}
+          previewPending={pendingReplacement}
+        />
       ) : active ? (
         <ArtworkInspector key={projectSession + ':' + active.layer.id} {...{ active, library, patch }} />
       ) : (
@@ -175,167 +202,176 @@ export function App({ fonts }: { fonts: Fonts }) {
   )
   return (
     <>
-      <EditorHeader
-        {...{ drawing, templateMode, preview }}
-        marking={!!tools.draft}
-        editing={!!transform || !!fieldPreview}
-        togglePreview={mode.togglePreview}
-        newPhoto={template.photo.open}
-        openProject={files.openProject}
-        openMerchant={() => {
-          template.cancel()
-          mode.switchInspector('merchant')
-        }}
-        openMerchantFile={() => {
-          template.cancel()
-          mode.switchInspector('merchant')
-          merchant.openFile()
-        }}
-        save={files.save}
+      <div
+        className="app-shell"
+        inert={shopperPreview ? true : undefined}
+        aria-hidden={shopperPreview ? true : undefined}
       >
-        <ExportButtons
-          measured={measured}
-          surface={surface}
-          blocked={exportBlocked}
-          notify={setMessage}
-          perLayer={field?.mode === 'perLayer'}
-        />
-      </EditorHeader>
-      <ReferencePhotoInput {...template.photo} />
-      <input hidden type="file" aria-label="Project file" {...files.projectInput} />
-      <input hidden type="file" aria-label="Merchant file" {...merchant.fileInput} />
-      <input hidden type="file" aria-label="SVG artwork" {...files.svgInput} />
-      {message && (
-        <div className="notice" role="alert">
-          {message}
-          <Button variant="subtle" color="dark" onClick={() => setMessage('')}>
-            Dismiss
-          </Button>
-        </div>
-      )}
-      <main>
-        <aside className="library">
-          {templateMode ? (
-            <TemplateToolbar {...template.toolbar} />
-          ) : drawing ? (
-            <div className="tools">
-              <button disabled={!pen.lines.length} onClick={pen.undo}>
-                <Undo2 />
-                Undo stroke
-              </button>
-              <Button onClick={finishDrawing}>{pen.lines.length ? 'Done drawing' : 'Exit drawing'}</Button>
-            </div>
-          ) : (
-            <LayerList
-              {...{ measured, selected, removeLayer }}
-              oversized={machine.oversized}
-              select={(id) => {
-                select(id)
-                mode.editArtwork()
-              }}
-              addText={() => {
-                artwork.addText()
-                if (narrow) mode.openDrawer()
-              }}
-              startDrawing={mode.startDrawing}
-              openSignature={() => setPad(true)}
-              uploadSvg={files.uploadSvg}
-            />
-          )}
-        </aside>
-        <div className="workspace">
-          <div className="topline">
-            <div>
-              <h1>{surface.photo?.name ?? 'Aero chainring'}</h1>
-              <p>
-                {surface.photo
-                  ? scaled
-                    ? 'Calibrated photo'
-                    : 'Draft · Scale required'
-                  : 'PASS QUEST · 56T · Front face'}
-              </p>
-            </div>
-            {scaled && !preview && !drawing && !tools.draft && (
-              <GuideSettings
-                options={alignment}
-                setOptions={setAlignment}
-                lines={lines}
-                change={changeGuides}
+        <EditorHeader
+          {...{ drawing, templateMode, preview }}
+          marking={!!tools.draft}
+          editing={!!transform || !!fieldPreview}
+          togglePreview={mode.togglePreview}
+          newPhoto={template.photo.open}
+          openProject={files.openProject}
+          openMerchant={() => {
+            template.cancel()
+            mode.switchInspector('merchant')
+          }}
+          openMerchantFile={() => {
+            template.cancel()
+            mode.switchInspector('merchant')
+            merchant.openFile()
+          }}
+          save={files.save}
+        >
+          <ExportButtons
+            measured={measured}
+            surface={surface}
+            blocked={exportBlocked}
+            notify={setMessage}
+            perLayer={field?.mode === 'perLayer'}
+          />
+        </EditorHeader>
+        <ReferencePhotoInput {...template.photo} />
+        <input hidden type="file" aria-label="Project file" {...files.projectInput} />
+        <input hidden type="file" aria-label="Merchant file" {...merchant.fileInput} />
+        <input hidden type="file" aria-label="SVG artwork" {...files.svgInput} />
+        {message && (
+          <div className="notice" role="alert">
+            {message}
+            <Button variant="subtle" color="dark" onClick={() => setMessage('')}>
+              Dismiss
+            </Button>
+          </div>
+        )}
+        <main>
+          <aside className="library">
+            {templateMode ? (
+              <TemplateToolbar {...template.toolbar} />
+            ) : drawing ? (
+              <div className="tools">
+                <button disabled={!pen.lines.length} onClick={pen.undo}>
+                  <Undo2 />
+                  Undo stroke
+                </button>
+                <Button onClick={finishDrawing}>{pen.lines.length ? 'Done drawing' : 'Exit drawing'}</Button>
+              </div>
+            ) : (
+              <LayerList
+                {...{ measured, selected, removeLayer }}
+                oversized={machine.oversized}
+                select={(id) => {
+                  select(id)
+                  mode.editArtwork()
+                }}
+                addText={() => {
+                  artwork.addText()
+                  if (narrow) mode.openDrawer()
+                }}
+                startDrawing={mode.startDrawing}
+                openSignature={() => setPad(true)}
+                uploadSvg={files.uploadSvg}
               />
             )}
-            {narrow && (
-              <Button variant="default" size="xs" leftSection={<PanelRight />} onClick={mode.openDrawer}>
-                {editingField ? 'Marking field' : 'Inspector'}
-              </Button>
-            )}
-          </div>
-          <Canvas
-            key={JSON.stringify([projectSession, surface.photo?.name, surface.reference])}
-            {...{
-              surface,
-              tools,
-              measured,
-              selected,
-              templateMode,
-              preview,
-              drawing,
-              guides,
-              pen,
-              strokeWidth,
-              select,
-            }}
-            alignment={alignment}
-            lines={lines}
-            changeGuides={changeGuides}
-            field={field}
-            setups={machine.setups}
-            editingField={editingField}
-            onField={(next, done) => {
-              setFieldPreview(done ? undefined : next)
-              if (done && next) changeField(next)
-            }}
-            area={area.pathData}
-            onTransform={(p, done) => {
-              if (done && p) patch(p)
-              setTransform(done ? null : p)
-            }}
-          />
-          <EditorFooter
-            {...status}
-            preview={preview}
-            guides={guides}
-            setGuides={mode.setGuides}
-            narrow={narrow}
-          />
-        </div>
-        {narrow ? (
-          <Drawer
-            opened={mode.drawer}
-            onClose={mode.closeDrawer}
-            position="right"
-            size="min(340px, 92vw)"
-            title="Inspector"
-          >
-            <div className="inspector">
-              {fitStatus}
-              {inspector}
-            </div>
-          </Drawer>
-        ) : (
-          <aside className="inspector">
-            <div className="properties">{inspector}</div>
-            {fitStatus}
           </aside>
+          <div className="workspace">
+            <div className="topline">
+              <div>
+                <h1>{surface.photo?.name ?? 'Aero chainring'}</h1>
+                <p>
+                  {surface.photo
+                    ? scaled
+                      ? 'Calibrated photo'
+                      : 'Draft · Scale required'
+                    : 'PASS QUEST · 56T · Front face'}
+                </p>
+              </div>
+              {scaled && !preview && !drawing && !tools.draft && (
+                <GuideSettings
+                  options={alignment}
+                  setOptions={setAlignment}
+                  lines={lines}
+                  change={changeGuides}
+                />
+              )}
+              {narrow && (
+                <Button variant="default" size="xs" leftSection={<PanelRight />} onClick={mode.openDrawer}>
+                  {editingField ? 'Marking field' : 'Inspector'}
+                </Button>
+              )}
+            </div>
+            <Canvas
+              key={JSON.stringify([projectSession, surface.photo?.name, surface.reference])}
+              {...{
+                surface,
+                tools,
+                measured,
+                selected,
+                templateMode,
+                preview,
+                drawing,
+                guides,
+                pen,
+                strokeWidth,
+                select,
+              }}
+              alignment={alignment}
+              lines={lines}
+              changeGuides={changeGuides}
+              field={field}
+              setups={machine.setups}
+              editingField={editingField}
+              onField={(next, done) => {
+                setFieldPreview(done ? undefined : next)
+                if (done && next) changeField(next)
+              }}
+              area={area.pathData}
+              onTransform={(p, done) => {
+                if (done && p) patch(p)
+                setTransform(done ? null : p)
+              }}
+            />
+            <EditorFooter
+              {...status}
+              preview={preview}
+              guides={guides}
+              setGuides={mode.setGuides}
+              narrow={narrow}
+            />
+          </div>
+          {narrow ? (
+            <Drawer
+              opened={mode.drawer && !shopperPreview}
+              onClose={mode.closeDrawer}
+              position="right"
+              size="min(340px, 92vw)"
+              title="Inspector"
+            >
+              <div className="inspector">
+                {fitStatus}
+                {inspector}
+              </div>
+            </Drawer>
+          ) : (
+            <aside className="inspector">
+              <div className="properties">{inspector}</div>
+              {fitStatus}
+            </aside>
+          )}
+        </main>
+        {pad && (
+          <Signature
+            close={() => setPad(false)}
+            place={(lines, width) => {
+              artwork.addDrawing(lines, width, 'Signature')
+              setPad(false)
+            }}
+          />
         )}
-      </main>
-      {pad && (
-        <Signature
-          close={() => setPad(false)}
-          place={(lines, width) => {
-            artwork.addDrawing(lines, width, 'Signature')
-            setPad(false)
-          }}
-        />
+      </div>
+      {shopperPreview && (
+        <ShopperPreview variant={shopperPreview} fonts={fonts} onExit={() => setShopperPreview(null)} />
       )}
     </>
   )

@@ -37,6 +37,7 @@ export function useTemplateTools(
   const [method, setMethod] = useState<'Distance' | 'Diameter'>('Distance')
   const [mm, setMm] = useState<string | number>('')
   const [selection, setSelection] = useState({ region: -1, corner: 0 })
+  const [pendingCount, setPendingCount] = useState(0)
   function select(region: number, corner?: number) {
     setSelection((previous) => ({
       region,
@@ -76,6 +77,7 @@ export function useTemplateTools(
 
   async function load(file: File) {
     showTemplate()
+    setPendingCount((count) => count + 1)
     try {
       const photo = await loadPhoto(file)
       if (useEditor.getState().design !== design) {
@@ -91,6 +93,8 @@ export function useTemplateTools(
       onNewDesign()
     } catch {
       setError('Open a valid PNG, JPEG or WebP photo.')
+    } finally {
+      setPendingCount((count) => Math.max(0, count - 1))
     }
   }
 
@@ -192,6 +196,7 @@ export function useTemplateTools(
   return {
     cancel,
     resetForSurface,
+    pending: pendingCount > 0,
     photo: { upload, load, open },
     toolbar: {
       draft,

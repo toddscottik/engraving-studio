@@ -28,6 +28,7 @@ export function useProjectFiles({
   const upload = useRef<HTMLInputElement>(null)
   const project = useRef<HTMLInputElement>(null)
   const [projectSession, setProjectSession] = useState(0)
+  const [pendingCount, setPendingCount] = useState(0)
   function save() {
     try {
       saveProject(design)
@@ -41,6 +42,7 @@ export function useProjectFiles({
     }
   }
   async function loadFile(file: File, kind: 'svg' | 'project') {
+    setPendingCount((count) => count + 1)
     try {
       const text = await file.text()
       if (kind === 'project') {
@@ -85,6 +87,8 @@ export function useProjectFiles({
             ? 'Could not read the SVG geometry. Check the paths and try again.'
             : 'Could not open this project. Choose a valid .engraving.json file.',
       )
+    } finally {
+      setPendingCount((count) => Math.max(0, count - 1))
     }
   }
 
@@ -100,6 +104,7 @@ export function useProjectFiles({
   return {
     save,
     projectSession,
+    pending: pendingCount > 0,
     openProject: () => project.current?.click(),
     uploadSvg: () => upload.current?.click(),
     projectInput: { ref: project, accept: '.json', onChange: choose('project') },
