@@ -9,6 +9,7 @@ import {
   canUndoShopper,
   createShopperSession,
   redoShopper,
+  setShopperNameInput,
   undoShopper,
   type ShopperEdit,
   type ShopperEditOptions,
@@ -20,19 +21,35 @@ export type ShopperFontStatus = {
   error: string
 }
 
-function initialSelection(preset: MerchantDraft) {
+function initialSelection(preset: MerchantDraft, preferredId?: string) {
   const starting = new Set(preset.startingLayers.map((entry) => entry.layer.id))
+  if (preferredId && starting.has(preferredId)) return preferredId
   return draftLayers(preset).find((layer) => starting.has(layer.id))?.id ?? ''
 }
 
-export function useShopperSession(variant: MerchantVariant, fonts: Fonts = bundledFonts) {
-  const [session, setSession] = useState(() => createShopperSession(variant))
+export function useShopperSession(
+  variant: MerchantVariant,
+  fonts: Fonts = bundledFonts,
+  initialLayerId?: string,
+  sessionOptions?: { nameInput?: string | null },
+) {
+  const [session, setSession] = useState(() => createShopperSession(variant, sessionOptions))
   const sessionRef = useRef(session)
   sessionRef.current = session
-  const [selectedId, setSelectedId] = useState(() => initialSelection(session.preset))
+  const [selectedId, setSelectedId] = useState(() => initialSelection(session.preset, initialLayerId))
   const [fontStatus, setFontStatus] = useState<ShopperFontStatus>({ loading: false, error: '' })
   const [, setRevision] = useState(0)
   const bump = () => setRevision((value) => value + 1)
+  const mountedRef = useRef(true)
+  const fontPending = useRef(0)
+  const fontError = useRef('')
+  const fontRequest = useRef(0)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   function commit(next: ShopperSession) {
     if (next === sessionRef.current) {
@@ -51,69 +68,90 @@ export function useShopperSession(variant: MerchantVariant, fonts: Fonts = bundl
     return commit(next)
   }
 
+  function setNameInput(nameInput: string | null) {
+    const next = setShopperNameInput(sessionRef.current, nameInput)
+    return commit(next)
+  }
+
   function select(id: string) {
     if (!sessionRef.current.preset.startingLayers.some((entry) => entry.layer.id === id)) return
     setSelectedId(id)
   }
 
   function undo() {
-    return commit(undoShopper(sessionRef.current))
+    const next = undoShopper(sessionRef.current)
+    return commit(next) ? next : undefined
   }
 
   function redo() {
-    return commit(redoShopper(sessionRef.current))
+    const next = redoShopper(sessionRef.current)
+    return commit(next) ? next : undefined
   }
 
   useEffect(() => {
-    let cancelled = false
+    let active = true
+    let finished = false
     const requested = new Set<FontName>()
     for (const layer of draftLayers(session.preset)) {
       if (layer.type === 'text' && typeof layer.font === 'string' && !fonts[layer.font])
         requested.add(layer.font)
     }
-    if (!requested.size) {
-      setFontStatus((current) => (current.loading ? { ...current, loading: false } : current))
-      return
+    if (!requested.size) return
+    fontPending.current += 1
+    fontError.current = ''
+    setFontStatus({ loading: true, error: '' })
+    const finish = (error?: string) => {
+      if (finished) return
+      finished = true
+      fontPending.current = Math.max(0, fontPending.current - 1)
+      if (error) fontError.current = error
+      if (mountedRef.current && fontPending.current === 0)
+        setFontStatus({ loading: false, error: error || fontError.current })
     }
-    setFontStatus((current) => ({ ...current, loading: true, error: '' }))
-    void Promise.all(Array.from(requested, (name) => loadFamily(name)))
-      .then(() => {
-        if (!cancelled) setFontStatus({ loading: false, error: '' })
-      })
-      .catch((error: unknown) => {
-        if (!cancelled)
-          setFontStatus({
-            loading: false,
-            error:
-              error instanceof FontLoadError ? error.message : 'Could not load the bundled lettering fonts.',
-          })
-      })
+    void Promise.all(Array.from(requested, (name) => loadFamily(name))).then(
+      () => finish(),
+      (error: unknown) => {
+        const message =
+          error instanceof FontLoadError ? error.message : 'Could not load the bundled lettering fonts.'
+        finish(active ? message : undefined)
+      },
+    )
     return () => {
-      cancelled = true
+      active = false
     }
   }, [fonts, session.preset])
 
   async function changeFont(layerId: string, font: FontName) {
+    const request = ++fontRequest.current
+    fontPending.current += 1
+    fontError.current = ''
     setFontStatus({ loading: true, error: '' })
+    let errorMessage: string | undefined
     try {
       if (!fonts[font]) await loadFamily(font)
+      if (request !== fontRequest.current) return false
       const next = applyShopperEdit(sessionRef.current, { type: 'font', layerId, font })
       if (next === sessionRef.current) {
         bump()
-        setFontStatus({ loading: false, error: '' })
         return false
       }
       sessionRef.current = next
       setSession(next)
-      setFontStatus({ loading: false, error: '' })
       return true
     } catch (error) {
-      setFontStatus({
-        loading: false,
-        error:
-          error instanceof FontLoadError ? error.message : 'Could not load ' + font + '. Please try again.',
-      })
+      if (request !== fontRequest.current) return false
+      errorMessage =
+        error instanceof FontLoadError ? error.message : 'Could not load ' + font + '. Please try again.'
       return false
+    } finally {
+      fontPending.current = Math.max(0, fontPending.current - 1)
+      if (request === fontRequest.current) {
+        if (errorMessage) fontError.current = errorMessage
+        if (mountedRef.current && fontPending.current === 0)
+          setFontStatus({ loading: false, error: errorMessage || fontError.current })
+      } else if (mountedRef.current && fontPending.current === 0) {
+        setFontStatus({ loading: false, error: fontError.current })
+      }
     }
   }
 
@@ -122,11 +160,14 @@ export function useShopperSession(variant: MerchantVariant, fonts: Fonts = bundl
     selectedId,
     select,
     edit,
+    setNameInput,
+    currentSession: () => sessionRef.current,
     undo,
     redo,
     canUndo: canUndoShopper(session),
     canRedo: canRedoShopper(session),
     fontStatus,
+    isFontWorkPending: () => fontPending.current > 0,
     changeFont,
   }
 }

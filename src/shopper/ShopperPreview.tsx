@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@mantine/core'
-import { Eye, Redo2, Undo2, X } from 'lucide-react'
+import { Eye, Redo2, Sparkles, Undo2, X } from 'lucide-react'
 import paper from 'paper'
 import { bundledFonts } from '../editor/artwork/bundledFonts'
 import { measure, type Fonts, type Measured } from '../geometry/geometry'
 import { engravingArea, type Surface } from '../geometry/surface'
 import { draftLayers } from '../merchant/draft'
 import type { MerchantVariant } from '../merchant/variant'
+import { GuidedShopper } from './GuidedShopper'
 import { ShopperCanvas } from './ShopperCanvas'
 import { ShopperControls } from './ShopperControls'
 import { useShopperSession } from './useShopperSession'
@@ -37,6 +38,10 @@ export function ShopperPreview({ variant, onExit, fonts = bundledFonts }: Shoppe
     useShopperSession(variant, fonts)
   const { preset, finishId } = session
   const dialogRef = useRef<HTMLDivElement>(null)
+  const tryFlowRef = useRef<HTMLButtonElement>(null)
+  const wasGuided = useRef(false)
+  const [guided, setGuided] = useState(false)
+  const hasStartingCaption = preset.startingLayers.some((entry) => entry.layer.type === 'text')
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -126,6 +131,7 @@ export function ShopperPreview({ variant, onExit, fonts = bundledFonts }: Shoppe
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (guided) return
       // The inert editor can still own window-level listeners. Stop keyboard
       // events at the document so only the shopper preview handles them.
       event.stopPropagation()
@@ -199,104 +205,131 @@ export function ShopperPreview({ variant, onExit, fonts = bundledFonts }: Shoppe
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [edit, onExit, redo, selectedId, session, undo])
+  }, [edit, guided, onExit, redo, selectedId, session, undo])
+
+  useEffect(() => {
+    if (guided) {
+      wasGuided.current = true
+      dialogRef.current?.focus()
+    } else if (wasGuided.current) {
+      wasGuided.current = false
+      tryFlowRef.current?.focus()
+    }
+  }, [guided])
 
   const subtitle = preset.variant.name || preset.variant.id || 'Current merchant draft'
 
   return (
     <div className="shopper-overlay">
       <div
-        className="shopper-dialog"
+        className={guided ? 'shopper-dialog guided-dialog' : 'shopper-dialog'}
         role="dialog"
         aria-modal="true"
         aria-labelledby="shopper-preview-title"
         ref={dialogRef}
         tabIndex={-1}
       >
-        <div className="shopper-header">
-          <div className="shopper-heading">
-            <span className="shopper-mark" aria-hidden="true">
-              <Eye />
-            </span>
-            <div>
-              <h1 id="shopper-preview-title">Shopper preview</h1>
-              <p>{subtitle} · Preview only; exiting leaves your merchant draft unchanged.</p>
+        {guided ? (
+          <GuidedShopper variant={variant} fonts={fonts} onExit={() => setGuided(false)} />
+        ) : (
+          <>
+            <div className="shopper-header">
+              <div className="shopper-heading">
+                <span className="shopper-mark" aria-hidden="true">
+                  <Eye />
+                </span>
+                <div>
+                  <h1 id="shopper-preview-title">Shopper preview</h1>
+                  <p>{subtitle} · Preview only; exiting leaves your merchant draft unchanged.</p>
+                </div>
+              </div>
+              <div className="shopper-actions">
+                {hasStartingCaption && (
+                  <Button
+                    ref={tryFlowRef}
+                    size="xs"
+                    variant="light"
+                    leftSection={<Sparkles />}
+                    onClick={() => setGuided(true)}
+                  >
+                    Try shopper flow
+                  </Button>
+                )}
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<Undo2 />}
+                  disabled={!canUndo}
+                  title="Undo (Ctrl+Z)"
+                  onClick={() => undo()}
+                >
+                  Undo
+                </Button>
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<Redo2 />}
+                  disabled={!canRedo}
+                  title="Redo (Ctrl+Shift+Z or Ctrl+Y)"
+                  onClick={() => redo()}
+                >
+                  Redo
+                </Button>
+                <Button
+                  size="xs"
+                  variant="light"
+                  color="dark"
+                  leftSection={<X />}
+                  aria-label="Exit shopper preview"
+                  onClick={onExit}
+                >
+                  Exit preview
+                </Button>
+              </div>
             </div>
-          </div>
-          <div className="shopper-actions">
-            <Button
-              size="xs"
-              variant="default"
-              leftSection={<Undo2 />}
-              disabled={!canUndo}
-              title="Undo (Ctrl+Z)"
-              onClick={() => undo()}
-            >
-              Undo
-            </Button>
-            <Button
-              size="xs"
-              variant="default"
-              leftSection={<Redo2 />}
-              disabled={!canRedo}
-              title="Redo (Ctrl+Shift+Z or Ctrl+Y)"
-              onClick={() => redo()}
-            >
-              Redo
-            </Button>
-            <Button
-              size="xs"
-              variant="light"
-              color="dark"
-              leftSection={<X />}
-              aria-label="Exit shopper preview"
-              onClick={onExit}
-            >
-              Exit preview
-            </Button>
-          </div>
-        </div>
 
-        {(fontStatus.loading || fontStatus.error || (missingFont && !fontStatus.loading)) && (
-          <div className="shopper-notices">
-            {fontStatus.loading && (
-              <p className="shopper-notice" role="status">
-                Loading bundled lettering fonts…
-              </p>
+            {(fontStatus.loading || fontStatus.error || (missingFont && !fontStatus.loading)) && (
+              <div className="shopper-notices">
+                {fontStatus.loading && (
+                  <p className="shopper-notice" role="status">
+                    Loading bundled lettering fonts…
+                  </p>
+                )}
+                {fontStatus.error && (
+                  <p className="shopper-notice warning" role="alert">
+                    {fontStatus.error}
+                  </p>
+                )}
+                {!fontStatus.loading && !fontStatus.error && missingFont && (
+                  <p className="shopper-notice warning" role="alert">
+                    A required lettering font is unavailable.
+                  </p>
+                )}
+              </div>
             )}
-            {fontStatus.error && (
-              <p className="shopper-notice warning" role="alert">
-                {fontStatus.error}
-              </p>
-            )}
-            {!fontStatus.loading && !fontStatus.error && missingFont && (
-              <p className="shopper-notice warning" role="alert">
-                A required lettering font is unavailable.
-              </p>
-            )}
-          </div>
+
+            <div className="shopper-body">
+              <ShopperCanvas
+                preset={preset}
+                measured={measured}
+                area={areaResult.area}
+                fonts={fonts}
+                selectedId={selectedId}
+                onSelect={select}
+                onEdit={edit}
+              />
+              <ShopperControls
+                preset={preset}
+                finishId={finishId}
+                selectedId={selectedId}
+                fontStatus={fontStatus}
+                onSelect={select}
+                onEdit={edit}
+                onChangeFont={changeFont}
+              />
+            </div>
+          </>
         )}
-
-        <div className="shopper-body">
-          <ShopperCanvas
-            preset={preset}
-            measured={measured}
-            area={areaResult.area}
-            fonts={fonts}
-            selectedId={selectedId}
-            onSelect={select}
-            onEdit={edit}
-          />
-          <ShopperControls
-            preset={preset}
-            finishId={finishId}
-            selectedId={selectedId}
-            fontStatus={fontStatus}
-            onSelect={select}
-            onEdit={edit}
-            onChangeFont={changeFont}
-          />
-        </div>
       </div>
     </div>
   )

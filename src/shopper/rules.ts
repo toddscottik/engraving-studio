@@ -155,21 +155,25 @@ function evaluateBend(state: ShopperState, edit: Record<string, unknown>): Shopp
   )
 }
 
-function wordingFontAllowed(entry: StartingLayer): boolean {
+export function shopperOfferedFonts(entry: StartingLayer): readonly FontName[] {
+  const offered = entry.caption?.fonts ?? []
+  return offered.length > 0 ? offered : fontNames
+}
+
+export function shopperFontAllowed(entry: StartingLayer): boolean {
   if (entry.layer.type !== 'text') return false
   const { font } = entry.layer
   // Stored custom-font outlines are static glyph geometry; new wording needs
   // an offered bundled font selected first.
   if (!bundledFont(font)) return false
-  const offered = entry.caption?.fonts ?? []
-  return offered.length === 0 || offered.includes(font)
+  return shopperOfferedFonts(entry).includes(font)
 }
 
 function evaluateWording(state: ShopperState, edit: Record<string, unknown>): ShopperState | undefined {
   if (!hasExactKeys(edit, keys.wording)) return undefined
   const found = findStartingLayer(state.preset, edit.layerId)
   if (!found || found.entry.layer.type !== 'text') return undefined
-  if (!wordingFontAllowed(found.entry)) return undefined
+  if (!shopperFontAllowed(found.entry)) return undefined
   const text = edit.text
   if (typeof text !== 'string') return undefined
   if (found.entry.caption?.required && text.trim().length === 0) return undefined

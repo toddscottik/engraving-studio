@@ -16,6 +16,8 @@ type Props = {
   selectedId: string
   onSelect: (id: string) => void
   onEdit: (edit: ShopperEdit, options?: ShopperEditOptions) => boolean
+  footer?: boolean
+  readOnly?: boolean
 }
 
 function layerName(layer: Layer) {
@@ -142,7 +144,17 @@ function ShopperHandles({
   )
 }
 
-export function ShopperCanvas({ preset, measured, area, fonts, selectedId, onSelect, onEdit }: Props) {
+export function ShopperCanvas({
+  preset,
+  measured,
+  area,
+  fonts,
+  selectedId,
+  onSelect,
+  onEdit,
+  footer = true,
+  readOnly = false,
+}: Props) {
   const viewport = useCanvasViewport(preset.surface, false, false, false)
   const { item, view, viewBox, stageRef, zoom, setZoom, fit } = viewport
   const { width, height, offset } = item
@@ -180,7 +192,7 @@ export function ShopperCanvas({ preset, measured, area, fonts, selectedId, onSel
           viewBox={viewBox}
           aria-label="Shopper preview canvas"
           tabIndex={0}
-          {...handlers}
+          {...(readOnly ? {} : handlers)}
         >
           <defs>
             <pattern id="shopper-overflow" patternUnits="userSpaceOnUse" width="1.5" height="1.5">
@@ -237,7 +249,7 @@ export function ShopperCanvas({ preset, measured, area, fonts, selectedId, onSel
           <g filter="url(#shopper-etched)">
             {shown.map(({ layer, paths, outside }) => {
               const entry = starting.get(layer.id)
-              const movable = entry?.permissions?.move === true
+              const movable = !readOnly && entry?.permissions?.move === true
               return (
                 <g
                   key={layer.id}
@@ -256,7 +268,9 @@ export function ShopperCanvas({ preset, measured, area, fonts, selectedId, onSel
               )
             })}
           </g>
-          {active && selectedEntry && <ShopperHandles measured={active} entry={selectedEntry} unit={unit} />}
+          {!readOnly && active && selectedEntry && (
+            <ShopperHandles measured={active} entry={selectedEntry} unit={unit} />
+          )}
         </svg>
         <div className="shopper-viewport" role="group" aria-label="Zoom controls">
           <button
@@ -282,12 +296,14 @@ export function ShopperCanvas({ preset, measured, area, fonts, selectedId, onSel
           </button>
         </div>
       </div>
-      <div className="shopper-canvas-footer">
-        <span className={active?.error ? 'warning' : undefined}>
-          {active ? active.error || activeName + ' selected' : 'Select a layer to personalize.'}
-        </span>
-        <span>Changes stay in this preview.</span>
-      </div>
+      {footer && (
+        <div className="shopper-canvas-footer">
+          <span className={active?.error ? 'warning' : undefined}>
+            {active ? active.error || activeName + ' selected' : 'Select a layer to personalize.'}
+          </span>
+          <span>Changes stay in this preview.</span>
+        </div>
+      )}
     </section>
   )
 }
