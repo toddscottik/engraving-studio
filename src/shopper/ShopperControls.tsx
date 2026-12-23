@@ -65,7 +65,7 @@ export function ShopperControls({
     ...(selectedFinish
       ? []
       : [{ value: '', label: finishes.length ? 'Choose a finish' : 'No finish offered', disabled: true }]),
-    ...finishes.map((option) => ({ value: option.id, label: option.name || option.id })),
+    ...finishes.map((option) => ({ value: option.id, label: option.name.trim() || option.id })),
   ]
   const finishColor =
     selectedFinish?.color && /^#[0-9a-f]{6}$/i.test(selectedFinish.color) ? selectedFinish.color : undefined
@@ -90,7 +90,9 @@ export function ShopperControls({
               <span
                 className="shopper-swatch"
                 style={{ backgroundColor: finishColor }}
-                aria-label={(selectedFinish?.name || selectedFinish?.id || 'Selected finish') + ' color'}
+                aria-label={
+                  (selectedFinish?.name.trim() || selectedFinish?.id || 'Selected finish') + ' color'
+                }
               />
             )}
           </div>

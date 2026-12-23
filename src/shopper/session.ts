@@ -8,9 +8,14 @@ export type { ShopperEdit } from './rules.ts'
 export type ShopperSession = {
   readonly preset: MerchantDraft
   readonly finishId: string
+  // Optional guided input provenance: null distinguishes the unentered example
+  // from an explicitly typed spelling that matches the example text.
+  readonly nameInput?: string | null
 }
 
-const histories = new WeakMap<ShopperSession, ShopperHistory<ShopperState>>()
+type ShopperSessionState = ShopperState & { nameInput?: string | null }
+
+const histories = new WeakMap<ShopperSession, ShopperHistory<ShopperSessionState>>()
 
 // Sessions are snapshots: callers may hand them around freely, so keep the
 // preset graph read-only as well as isolated from the source variant.
@@ -23,14 +28,22 @@ function deepFreeze<T>(value: T): T {
   return value
 }
 
-function snapshot(session: ShopperSession): ShopperState {
-  return { preset: session.preset, finishId: session.finishId }
+function snapshot(session: ShopperSession): ShopperSessionState {
+  return {
+    preset: session.preset,
+    finishId: session.finishId,
+    ...(session.nameInput === undefined ? {} : { nameInput: session.nameInput }),
+  }
 }
 
-function createSession(state: ShopperState, history: ShopperHistory<ShopperState>): ShopperSession {
+function createSession(
+  state: ShopperSessionState,
+  history: ShopperHistory<ShopperSessionState>,
+): ShopperSession {
   const session: ShopperSession = Object.freeze({
     preset: deepFreeze(state.preset),
     finishId: state.finishId,
+    ...(state.nameInput === undefined ? {} : { nameInput: state.nameInput }),
   })
   histories.set(session, {
     past: [...history.past],
@@ -40,9 +53,16 @@ function createSession(state: ShopperState, history: ShopperHistory<ShopperState
   return session
 }
 
-export function createShopperSession(variant: MerchantVariant): ShopperSession {
+export function createShopperSession(
+  variant: MerchantVariant,
+  options: { nameInput?: string | null } = {},
+): ShopperSession {
   return createSession(
-    { preset: structuredClone(variant.preset), finishId: variant.finishId },
+    {
+      preset: structuredClone(variant.preset),
+      finishId: variant.finishId,
+      ...(options.nameInput === undefined ? {} : { nameInput: options.nameInput }),
+    },
     emptyHistory(),
   )
 }
@@ -50,6 +70,9 @@ export function createShopperSession(variant: MerchantVariant): ShopperSession {
 export type ShopperEditOptions = {
   // Consecutive edits with the same key share one undo step.
   merge?: string
+  // Guided wording edits store the entered spelling alongside the session
+  // snapshot so undo/redo and merged edits keep example versus explicit input.
+  nameInput?: string | null
 }
 
 export function applyShopperEdit(
@@ -58,10 +81,24 @@ export function applyShopperEdit(
   options: ShopperEditOptions = {},
 ): ShopperSession {
   const current = snapshot(session)
-  const next = evaluateShopperEdit(current, edit)
-  if (!next) return session
-  const history = histories.get(session) ?? emptyHistory<ShopperState>()
+  const evaluated = evaluateShopperEdit(current, edit)
+  if (!evaluated) return session
+  const next: ShopperSessionState = { ...evaluated }
+  if ('nameInput' in options && options.nameInput !== undefined) next.nameInput = options.nameInput
+  else if (current.nameInput !== undefined) next.nameInput = current.nameInput
+  const history = histories.get(session) ?? emptyHistory<ShopperSessionState>()
   return createSession(next, pushHistory(history, current, options.merge))
+}
+
+// Record an explicitly entered spelling that does not change the preset (for
+// example typing the example's exact spelling). This is a real session change
+// with its own undo step and clears any stale redo branch, while repeated
+// entries of the same spelling do not add another step.
+export function setShopperNameInput(session: ShopperSession, nameInput: string | null): ShopperSession {
+  if (session.nameInput === nameInput) return session
+  const current = snapshot(session)
+  const history = histories.get(session) ?? emptyHistory<ShopperSessionState>()
+  return createSession({ ...current, nameInput }, pushHistory(history, current))
 }
 
 export function canUndoShopper(session: ShopperSession): boolean {

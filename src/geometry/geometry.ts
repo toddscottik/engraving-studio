@@ -159,14 +159,16 @@ function captionGlyphs(layer: Caption, fonts: Fonts) {
 
 function lettering(layer: Caption, fonts: Fonts) {
   const letters = captionGlyphs(layer, fonts)
+  const chars = Array.from(layer.text.normalize())
   const scale = typeof layer.font === 'string' ? 1 : layer.size / em
-  const missing = new Set(Array.from(layer.text.normalize()).filter((_, i) => letters[i].missing))
+  const missing = new Set(chars.filter((_, i) => letters[i].missing))
   const widths = letters.map(
     ({ advance, kerning }, i) => (advance + kerning) * scale + (i === letters.length - 1 ? 0 : layer.spacing),
   )
   const length = widths.reduce((a, b) => a + b, 0)
   let cursor = -length / 2
   const shapes: paper.CompoundPath[] = []
+  const glyphs: { index: number; char: string }[] = []
   let descent = 0
   letters.forEach(({ data, advance }, i) => {
     const center = cursor + (advance * scale) / 2
@@ -186,12 +188,13 @@ function lettering(layer: Caption, fonts: Fonts) {
       path.translate(new paper.Point(center, 0))
     }
     shapes.push(path)
+    glyphs.push({ index: i, char: chars[i] ?? '' })
   })
   let error = ''
   if (missing.size) error = 'Unsupported characters: ' + [...missing].join(' ')
   else if (!shapes.length) error = 'Enter a caption.'
   else if (layer.curved && length > 2 * Math.PI * layer.radius) error = 'Text exceeds one turn.'
-  return { shapes, error, baseline: { length, descent } }
+  return { shapes, glyphs, error, baseline: { length, descent } }
 }
 
 function hasEngravingArea(shape: paper.CompoundPath) {
@@ -203,28 +206,45 @@ function hasEngravingArea(shape: paper.CompoundPath) {
   return (fill instanceof paper.Path || fill instanceof paper.CompoundPath) && Math.abs(fill.area) > 1e-6
 }
 
-export function measure(layer: Layer, area: paper.PathItem, fonts: Fonts) {
+export type AffectedLetter = { index: number; char: string; outside: string }
+export type Measured = {
+  layer: Layer
+  paths: string[]
+  outside: string[]
+  bounds: paper.Rectangle | undefined
+  localBounds: paper.Rectangle | undefined
+  baseline: { length: number; descent: number } | undefined
+  error: string
+  valid: boolean
+  affectedLetters?: AffectedLetter[]
+}
+
+export function measure(layer: Layer, area: paper.PathItem, fonts: Fonts): Measured {
   const origin = new paper.Point(0, 0)
   const {
     shapes,
+    glyphs,
     error: layerError,
     baseline,
-  } = layer.type === 'text'
-    ? lettering(layer, fonts)
-    : {
-        baseline: undefined,
-        shapes:
-          layer.type === 'drawing'
-            ? layer.lines.map((line) => new paper.CompoundPath(penPath(line, layer.pen)))
-            : layer.paths.map((path) => new paper.CompoundPath(path)),
-        error: '',
-      }
+  } = (layer.type === 'text' ? lettering(layer, fonts) : undefined) ?? {
+    baseline: undefined,
+    glyphs: undefined,
+    shapes:
+      layer.type === 'drawing'
+        ? layer.lines.map((line) => new paper.CompoundPath(penPath(line, layer.pen)))
+        : layer.type === 'svg'
+          ? layer.paths.map((path) => new paper.CompoundPath(path))
+          : [],
+    error: '',
+  }
   let error = layerError
   const paths: string[] = []
   const outside: string[] = []
+  const affectedLetters: AffectedLetter[] = []
   let bounds: paper.Rectangle | undefined
   let localBounds: paper.Rectangle | undefined
   let filled = false
+  let glyphIndex = 0
   for (const shape of shapes) {
     if (layer.type !== 'text') shape.scale(layer.scale, origin)
     localBounds = localBounds ? localBounds.unite(shape.bounds) : shape.bounds.clone()
@@ -235,14 +255,19 @@ export function measure(layer: Layer, area: paper.PathItem, fonts: Fonts) {
     filled ||= hasEngravingArea(shape)
     const overhang = shape.subtract(area, { insert: false })
     if (!overhang.isEmpty() && overhang.bounds.width > 0.00001 && overhang.bounds.height > 0.00001) {
-      outside.push(overhang.pathData)
+      const outsidePath = overhang.pathData
+      outside.push(outsidePath)
+      const glyph = glyphs?.[glyphIndex]
+      if (glyph) affectedLetters.push({ ...glyph, outside: outsidePath })
     }
+    glyphIndex++
   }
   if (!error && !filled) error = 'Artwork has no filled engraving area.'
   return {
     layer,
     paths,
     outside,
+    ...(layer.type === 'text' ? { affectedLetters } : {}),
     bounds,
     localBounds,
     baseline,
@@ -250,5 +275,3 @@ export function measure(layer: Layer, area: paper.PathItem, fonts: Fonts) {
     valid: !error && !outside.length && !!bounds,
   }
 }
-
-export type Measured = ReturnType<typeof measure>

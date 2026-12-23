@@ -15,6 +15,7 @@
   flex-direction: column;
   width: 100%;
   height: 100dvh;
+  overflow-x: clip;
   color: var(--ink);
   background: #f4f7f9;
   outline: none;
@@ -63,6 +64,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+.shopper-actions .mantine-Button-root {
+  min-width: 0;
 }
 .shopper-actions .mantine-Button-section .lucide {
   width: 15px;
@@ -341,10 +346,13 @@
     display: none;
   }
   .shopper-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+    gap: 6px;
   }
   .shopper-actions .mantine-Button-root {
-    flex: 1;
+    width: 100%;
     padding-inline: 8px;
   }
   .shopper-body {
