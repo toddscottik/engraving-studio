@@ -25,6 +25,20 @@ Open the URL Vite prints. The calibrated example loads without an account, backe
 
 **Try a boundary check.** Choose **Arch up**, then drag the caption toward the center of the ring. Orange hatching marks the part of each letter that crosses the inner edge. Both exports are disabled until the artwork fits again. Press **Undo** once to restore the placement.
 
+### Delegate an issue in Orca desktop
+
+In the **main** workspace, open a Codex **Chat** with **GPT-6.3 Astra** and **High** effort.
+With the user skill installed, send `$dev-orchestrator #42` with your issue number, or
+`$dev-orchestrator create and implement a reset button for zoom`. Append `plan only` to
+preview tasks privately. Use `$dev-orchestrator resume #42` in the same chat to resume.
+
+The skill reads [project settings](docs/orca.md) and updates a GitHub checklist. Open the **issue-N** workspace
+to follow the **OpenCode 2** implementation chat and the separate **Codex** review chat.
+Use Chat mode for both agents. In Orca's OpenCode 2 model picker, select **OpenCode Go**
+and the model specified by the skill. Verify the provider and model on resumed chats too.
+Astra sends fixes back to the same worker. OpenCode workers send task context and code
+to the selected provider. Changes stay local until you request publication.
+
 ## Engineering decisions
 
 **Keep physical measurements independent of the screen.** The [chainring reference](references/chainring/README.md) distinguishes a nominal 110 mm bolt circle from photo estimates and the engraving area chosen for the demo. The [calibration code](src/geometry/surface.ts) fits a circle through four bolt centers. The editor keeps the source points in photo pixels, the design in millimetres and [pan and zoom](src/editor/canvas/useCanvasViewport.ts) in the viewport.
