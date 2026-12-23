@@ -1,0 +1,83 @@
+# Merchant mode · Proposed pilot
+
+**First outcome.** A workshop publishes a curved name on one chainring variant. A shopper changes the name on a phone, sees whether every letter fits and adds the design to a cart. The operator opens the order after the preset has changed and still gets the exact design the shopper approved.
+
+Start with one product face, one allowed region, multiple exclusions and one storefront. Use the existing [personal editor](first-milestone.md) for authoring and the [product brief](product.md) for physical units, calibration and exports. Personal projects must keep working locally without a merchant account, backend or machine profile.
+
+**Current progress.** Local preset authoring and the isolated shopper preview are implemented. The mobile ordering flow, publishing, storefront integration and workshop order handling remain proposed.
+
+## Pilot requirements
+
+- **Review each variant.** A merchant can copy an existing design into a new draft. Before publishing, check the origin and usable surface against the selected part, then preview the design as a shopper.
+- **Protect the layout.** Let merchants decide which edits each layer allows. For a curved name, start with wording changes only so the caption follows the approved arc.
+- **Keep the inscription intact.** Show exactly where a letter or stroke crosses a boundary. Keep the draft editable and block submission until the whole mark fits. Never clip the artwork to make it fit.
+- **Preserve the approved order.** Give operators read-only access to the submitted revision. Later corrections should create a separate revision and require shopper approval for visible changes.
+- **Keep pricing in the storefront.** The workshop receives a dimensioned SVG and a placement PDF. Test the physical setup before automating machine output.
+
+## First customer experience
+
+Open the product page with the lettering already curved and positioned. Show the name field, permitted font and finish choices, a large item preview and the cart action. Hide unavailable controls. Start with a required blank name and a clearly marked example that cannot be ordered accidentally.
+
+If a name crosses an edge, highlight the affected letters and offer a remedy the shopper can use. For wording-only personalization, suggest a shorter name. If movement is allowed, offer to restore the starting position without losing the wording. Preserve input on a failed submission. Show the final spelling, finish and placement before confirmation.
+
+| Setting | Merchant controls | Shopper default |
+| --- | --- | --- |
+| Photo, calibration, boundaries, clearance and machine field | Fixed for the published revision | View only |
+| Starting caption | Required wording, font list, finishes, length and optional edits | Change wording only |
+| Placement | Enable move, rotate, resize or bend separately per layer | Locked |
+| Fixed artwork | Decide which artwork is engraved. Keep photo and guides separate. | Cannot move, delete or replace |
+| New artwork | Later, allow drawings, signatures or SVG uploads per preset | Off |
+
+Use bundled fonts for the pilot so the server can reproduce glyphs. Store the chosen finish with the order and show it to the operator. Preview color does not select laser settings. Keep the existing monochrome SVG for a single finish per order.
+
+## Implementation sequence
+
+### M1 · Author and preview locally
+
+**Depends on** personal tasks 01–06 and 09. No storefront or database required.
+
+Separate the merchant's editable draft from a snapshot used by customer preview. Store the variant, template, starting layers, permissions and allowed choices together. Keep the original reference, calibration points and dimension sources together. Require a calibrated, nonempty region and a valid example before publication. Use the same customer component and edit rules for preview and the eventual embed.
+
+**Demonstrate** the [chainring example](../references/chainring/template.json) with a nominal 110 mm bolt circle, merchant-chosen 70–100 mm sector and initial 85 mm caption radius. Enable caption rotation. Rotate the caption while the sector stays fixed. Switch to wording only and verify that drag, keyboard shortcuts and undo cannot move the caption or alter the template. Exit preview and confirm the draft is unchanged.
+
+### M2 · Publish a preset and validate submissions
+
+**Depends on** M1 and personal tasks 03, 05 and 06.
+
+Use the planned TypeScript service and PostgreSQL to store immutable published revisions and their referenced assets. Publishing changes which revision new sessions open. Keep prior orders reproducible. Authorize merchant operations by shop and scope shopper sessions to one variant and revision.
+
+Accept only permitted edits. Rebuild the design from the published preset on the server, including text outlines. Reuse the editor's millimetre geometry checks. Ignore client claims about validity. Save a submitted revision only after validation succeeds. If the preset changed while the shopper was editing, preserve their text and require a fresh preview and confirmation before submission.
+
+**Demonstrate** a long name crossing the inner arc, then a short name that fits. On a wider test region, check a thick stroke crossing a circular exclusion. Verify browser and server agree. Reject forged changes to a locked transform, finish or variant. A missing machine profile reports unknown and permits an otherwise valid design. Keep machine reach advisory in the pilot and flag known conflicts for workshop review.
+
+### M3 · Connect one storefront
+
+**Depends on** M2.
+
+Provide a small embedded editor and an HTTP API usable by a PHP store. The store opens a session for a product variant. The editor returns a submitted design ID and preview. The store verifies that ID against the shop and variant before adding it to a cart line. Bind each order line to its submitted revision when the store confirms the order. Repeated notifications must leave one binding per line. The store owns price, tax, payment and fulfillment.
+
+**Demonstrate** two differently named chainrings of the same variant in one cart. Edit one and reconfirm it. Verify the other is unchanged, retries create no duplicate records and another shop cannot retrieve either design. Test the full flow on a phone and desktop.
+
+### M4 · Retrieve and reproduce the order
+
+**Depends on** M3 and personal tasks 07–10.
+
+Show the operator the approved preview, spelling, finish, variant, revision and separate item-fit and machine-fit results. Generate files from the stored submission and its original preset. Keep older assets available. Hold an order for review if the original geometry cannot be reproduced.
+
+**Demonstrate** an order using preset A, then rotate the sector and publish B. Reopen the order and compare the paths and placement with A. Include a fixed 18 × 3 mm test mark at X = 12 mm and Y = −85 mm. Verify its size and offset in the SVG and 1:1 PDF, the four bolt targets and the 100 mm scale bar. Check the [existing acceptance report](acceptance.md) for the digital baseline.
+
+**Before live production**, import into workshop software, measure an actual-size print and register it against the real part. Record results for that variant and fixture. The sample photo and nominal bolt circle alone cannot establish production readiness.
+
+## What comes after the pilot
+
+Use the first workshop's orders to decide what to build next. Record where shoppers abandon personalization, which orders need manual repositioning and how long file preparation takes.
+
+| Observed need | Next investment |
+| --- | --- |
+| Customers request their own marks | Enable signatures, drawings and validated SVGs with separate permissions. |
+| Staff repeatedly correct orders | Add revision comparison, customer reapproval and a record of the revision released to production. |
+| Merchants duplicate layouts across parts | Add shared defaults, explicit variant overrides, multiple regions and independent faces. |
+| Operators repeatedly position the same artwork in a jig | Pilot a tested LightBurn template for one machine and fixture. Compare it with the SVG and placement sheet. |
+| Pricing or installation slows adoption | Add merchant pricing rules or a dedicated storefront plugin based on the first stores' needs. |
+
+Start with M1. Ask a workshop owner to configure a wording-only product, then give a shopper the preview on a phone. Check whether both can complete their task without help and whether the shopper can recover from a name that does not fit.
