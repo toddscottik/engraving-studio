@@ -509,7 +509,10 @@ test(
       const repeatedMigrations = await runMigrations(reopenedPool)
       assert.deepEqual(
         repeatedMigrations.map((result) => [result.version, result.applied]),
-        [['001', false]],
+        [
+          ['001', false],
+          ['002', false],
+        ],
       )
       const restartedService = await openRevisionService(reopenedPool)
       service = restartedService

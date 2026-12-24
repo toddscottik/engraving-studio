@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fontNames, type FontName } from '../../src/geometry/geometry.ts'
 import { draftLayers } from '../../src/merchant/draft.ts'
 import type { MerchantVariant } from '../../src/merchant/variant.ts'
+import { shopperOfferedFonts } from '../../src/shopper/rules.ts'
 import { testAsset, type TestAsset } from './review-fixtures.ts'
 
 export const expectedBundledFontPrefix = 'fonts/bundled/'
@@ -123,7 +124,8 @@ export function requiredBundledFamiliesForVariant(variant: MerchantVariant): Fon
     if (layer.type === 'text' && typeof layer.font === 'string') selected.add(layer.font)
   }
   for (const entry of variant.preset.startingLayers) {
-    for (const family of entry.caption?.fonts ?? []) selected.add(family)
+    if (entry.layer.type !== 'text') continue
+    for (const family of shopperOfferedFonts(entry)) selected.add(family)
   }
   return fontNames.filter((name) => selected.has(name))
 }

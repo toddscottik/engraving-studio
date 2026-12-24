@@ -1,5 +1,6 @@
 import { fontNames, type FontName, type Layer } from '../geometry/geometry.ts'
 import type { MerchantDraft, StartingLayer } from '../merchant/draft.ts'
+import { captionWordingWithinLimits, isBlankWording } from './limits.ts'
 
 export type ShopperState = {
   preset: MerchantDraft
@@ -29,6 +30,22 @@ export type ShopperEdit =
   | ShopperWordingEdit
   | ShopperFontEdit
   | ShopperFinishEdit
+
+export type ShopperEditRejectionReason =
+  | 'malformed'
+  | 'fixed-art'
+  | 'unknown-layer'
+  | 'permission'
+  | 'unsupported-layer'
+  | 'invalid-value'
+  | 'font'
+  | 'finish'
+  | 'wording'
+
+export type ShopperEditEvaluation =
+  | { status: 'changed'; state: ShopperState }
+  | { status: 'unchanged' }
+  | { status: 'rejected'; reason: ShopperEditRejectionReason; layerId?: string }
 
 const keys = {
   finish: ['type', 'finishId'],
@@ -73,6 +90,24 @@ function findStartingLayer(
   return { index, entry: draft.startingLayers[index] }
 }
 
+function changed(state: ShopperState): ShopperEditEvaluation {
+  return { status: 'changed', state }
+}
+
+function unchanged(): ShopperEditEvaluation {
+  return { status: 'unchanged' }
+}
+
+function rejected(reason: ShopperEditRejectionReason, layerId?: string): ShopperEditEvaluation {
+  return layerId === undefined ? { status: 'rejected', reason } : { status: 'rejected', reason, layerId }
+}
+
+function missingLayer(draft: MerchantDraft, layerId: unknown): ShopperEditEvaluation {
+  if (typeof layerId !== 'string' || layerId.length === 0) return rejected('malformed')
+  if (draft.fixedArt.some((layer) => layer.id === layerId)) return rejected('fixed-art', layerId)
+  return rejected('unknown-layer', layerId)
+}
+
 function updateLayer(state: ShopperState, index: number, update: (layer: Layer) => Layer): ShopperState {
   // Share the surface, embedded photo and every untouched layer. Sessions are
   // snapshots, so only the changed path needs new objects; copying a large
@@ -84,74 +119,83 @@ function updateLayer(state: ShopperState, index: number, update: (layer: Layer) 
   return { preset: { ...preset, startingLayers }, finishId: state.finishId }
 }
 
-function evaluateFinish(state: ShopperState, edit: Record<string, unknown>): ShopperState | undefined {
-  if (!hasExactKeys(edit, keys.finish)) return undefined
+function evaluateFinish(state: ShopperState, edit: Record<string, unknown>): ShopperEditEvaluation {
+  if (!hasExactKeys(edit, keys.finish)) return rejected('malformed')
   const finishId = edit.finishId
-  if (typeof finishId !== 'string' || finishId.length === 0 || finishId.length > 128) return undefined
-  if (!state.preset.finishes.some((option) => option.id === finishId)) return undefined
-  if (state.finishId === finishId) return undefined
-  return { preset: state.preset, finishId }
+  if (typeof finishId !== 'string') return rejected('malformed')
+  if (finishId.length === 0 || finishId.length > 128) return rejected('invalid-value')
+  if (!state.preset.finishes.some((option) => option.id === finishId)) return rejected('finish')
+  if (state.finishId === finishId) return unchanged()
+  return changed({ preset: state.preset, finishId })
 }
 
-function evaluateMove(state: ShopperState, edit: Record<string, unknown>): ShopperState | undefined {
-  if (!hasExactKeys(edit, keys.move)) return undefined
+function evaluateMove(state: ShopperState, edit: Record<string, unknown>): ShopperEditEvaluation {
+  if (!hasExactKeys(edit, keys.move)) return rejected('malformed')
   const found = findStartingLayer(state.preset, edit.layerId)
-  if (!found || found.entry.permissions?.move !== true) return undefined
+  if (!found) return missingLayer(state.preset, edit.layerId)
+  if (found.entry.permissions?.move !== true) return rejected('permission', found.entry.layer.id)
   const x = edit.x
   const y = edit.y
-  if (!finite(x) || !finite(y)) return undefined
+  if (!finite(x) || !finite(y)) return rejected('invalid-value', found.entry.layer.id)
   const layer = found.entry.layer
-  if (layer.x === x && layer.y === y) return undefined
-  return updateLayer(state, found.index, (current) => ({ ...current, x, y }))
+  if (layer.x === x && layer.y === y) return unchanged()
+  return changed(updateLayer(state, found.index, (current) => ({ ...current, x, y })))
 }
 
-function evaluateRotate(state: ShopperState, edit: Record<string, unknown>): ShopperState | undefined {
-  if (!hasExactKeys(edit, keys.rotate)) return undefined
+function evaluateRotate(state: ShopperState, edit: Record<string, unknown>): ShopperEditEvaluation {
+  if (!hasExactKeys(edit, keys.rotate)) return rejected('malformed')
   const found = findStartingLayer(state.preset, edit.layerId)
-  if (!found || found.entry.permissions?.rotate !== true) return undefined
+  if (!found) return missingLayer(state.preset, edit.layerId)
+  if (found.entry.permissions?.rotate !== true) return rejected('permission', found.entry.layer.id)
   const rotation = edit.rotation
-  if (!bounded(rotation, -360, 360)) return undefined
-  if (found.entry.layer.rotation === rotation) return undefined
-  return updateLayer(state, found.index, (current) => ({ ...current, rotation }))
+  if (!bounded(rotation, -360, 360)) return rejected('invalid-value', found.entry.layer.id)
+  if (found.entry.layer.rotation === rotation) return unchanged()
+  return changed(updateLayer(state, found.index, (current) => ({ ...current, rotation })))
 }
 
-function evaluateResize(state: ShopperState, edit: Record<string, unknown>): ShopperState | undefined {
+function evaluateResize(state: ShopperState, edit: Record<string, unknown>): ShopperEditEvaluation {
   const found = findStartingLayer(state.preset, edit.layerId)
-  if (!found || found.entry.permissions?.resize !== true) return undefined
+  if (!found) return missingLayer(state.preset, edit.layerId)
+  if (found.entry.permissions?.resize !== true) return rejected('permission', found.entry.layer.id)
   const target = found.entry.layer
   if (target.type === 'text') {
-    if (!hasExactKeys(edit, keys.resizeText)) return undefined
+    if (!hasExactKeys(edit, keys.resizeText)) return rejected('malformed')
     const size = edit.size
-    if (!bounded(size, 1, 60)) return undefined
-    if (target.size === size) return undefined
-    return updateLayer(state, found.index, (current) =>
-      current.type === 'text' ? { ...current, size } : current,
+    if (!bounded(size, 1, 60)) return rejected('invalid-value', target.id)
+    if (target.size === size) return unchanged()
+    return changed(
+      updateLayer(state, found.index, (current) =>
+        current.type === 'text' ? { ...current, size } : current,
+      ),
     )
   }
-  if (!hasExactKeys(edit, keys.resizeGraphic)) return undefined
+  if (!hasExactKeys(edit, keys.resizeGraphic)) return rejected('malformed')
   const scale = edit.scale
-  if (!finite(scale) || scale <= 0 || scale > 100) return undefined
-  if (target.scale === scale) return undefined
-  return updateLayer(state, found.index, (current) =>
-    current.type === 'text' ? current : { ...current, scale },
+  if (!finite(scale) || scale <= 0 || scale > 100) return rejected('invalid-value', target.id)
+  if (target.scale === scale) return unchanged()
+  return changed(
+    updateLayer(state, found.index, (current) => (current.type === 'text' ? current : { ...current, scale })),
   )
 }
 
-function evaluateBend(state: ShopperState, edit: Record<string, unknown>): ShopperState | undefined {
-  if (!hasExactKeys(edit, keys.bend)) return undefined
+function evaluateBend(state: ShopperState, edit: Record<string, unknown>): ShopperEditEvaluation {
+  if (!hasExactKeys(edit, keys.bend)) return rejected('malformed')
   const found = findStartingLayer(state.preset, edit.layerId)
-  if (!found || found.entry.permissions?.bend !== true) return undefined
-  if (found.entry.layer.type !== 'text') return undefined
+  if (!found) return missingLayer(state.preset, edit.layerId)
+  if (found.entry.permissions?.bend !== true) return rejected('permission', found.entry.layer.id)
+  if (found.entry.layer.type !== 'text') return rejected('unsupported-layer', found.entry.layer.id)
   const curved = edit.curved
   const direction = edit.direction
   const radius = edit.radius
-  if (typeof curved !== 'boolean') return undefined
-  if (direction !== 'up' && direction !== 'down') return undefined
-  if (!bounded(radius, 5, 1000)) return undefined
+  if (typeof curved !== 'boolean') return rejected('malformed')
+  if (direction !== 'up' && direction !== 'down') return rejected('invalid-value', found.entry.layer.id)
+  if (!bounded(radius, 5, 1000)) return rejected('invalid-value', found.entry.layer.id)
   const layer = found.entry.layer
-  if (layer.curved === curved && layer.direction === direction && layer.radius === radius) return undefined
-  return updateLayer(state, found.index, (current) =>
-    current.type === 'text' ? { ...current, curved, direction, radius } : current,
+  if (layer.curved === curved && layer.direction === direction && layer.radius === radius) return unchanged()
+  return changed(
+    updateLayer(state, found.index, (current) =>
+      current.type === 'text' ? { ...current, curved, direction, radius } : current,
+    ),
   )
 }
 
@@ -169,39 +213,45 @@ export function shopperFontAllowed(entry: StartingLayer): boolean {
   return shopperOfferedFonts(entry).includes(font)
 }
 
-function evaluateWording(state: ShopperState, edit: Record<string, unknown>): ShopperState | undefined {
-  if (!hasExactKeys(edit, keys.wording)) return undefined
+function evaluateWording(state: ShopperState, edit: Record<string, unknown>): ShopperEditEvaluation {
+  if (!hasExactKeys(edit, keys.wording)) return rejected('malformed')
   const found = findStartingLayer(state.preset, edit.layerId)
-  if (!found || found.entry.layer.type !== 'text') return undefined
-  if (!shopperFontAllowed(found.entry)) return undefined
+  if (!found) return missingLayer(state.preset, edit.layerId)
+  if (found.entry.layer.type !== 'text') return rejected('unsupported-layer', found.entry.layer.id)
+  if (!shopperFontAllowed(found.entry)) return rejected('font', found.entry.layer.id)
   const text = edit.text
-  if (typeof text !== 'string') return undefined
-  if (found.entry.caption?.required && text.trim().length === 0) return undefined
+  if (typeof text !== 'string') return rejected('malformed')
+  if (found.entry.caption?.required && isBlankWording(text)) {
+    return rejected('wording', found.entry.layer.id)
+  }
   const maxLength = found.entry.caption?.maxLength ?? 128
-  if (Array.from(text).length > 128) return undefined
-  if (Array.from(text.normalize()).length > maxLength) return undefined
-  if (found.entry.layer.text === text) return undefined
-  return updateLayer(state, found.index, (current) =>
-    current.type === 'text' ? { ...current, text } : current,
+  if (!captionWordingWithinLimits(text, maxLength)) {
+    return rejected('invalid-value', found.entry.layer.id)
+  }
+  if (found.entry.layer.text === text) return unchanged()
+  return changed(
+    updateLayer(state, found.index, (current) => (current.type === 'text' ? { ...current, text } : current)),
   )
 }
 
-function evaluateFont(state: ShopperState, edit: Record<string, unknown>): ShopperState | undefined {
-  if (!hasExactKeys(edit, keys.font)) return undefined
+function evaluateFont(state: ShopperState, edit: Record<string, unknown>): ShopperEditEvaluation {
+  if (!hasExactKeys(edit, keys.font)) return rejected('malformed')
   const found = findStartingLayer(state.preset, edit.layerId)
-  if (!found || found.entry.layer.type !== 'text') return undefined
+  if (!found) return missingLayer(state.preset, edit.layerId)
+  if (found.entry.layer.type !== 'text') return rejected('unsupported-layer', found.entry.layer.id)
   const font = edit.font
-  if (!bundledFont(font)) return undefined
+  if (typeof font !== 'string') return rejected('malformed')
+  if (!bundledFont(font)) return rejected('font', found.entry.layer.id)
   const offered = found.entry.caption?.fonts ?? []
-  if (offered.length > 0 && !offered.includes(font)) return undefined
-  if (found.entry.layer.font === font) return undefined
-  return updateLayer(state, found.index, (current) =>
-    current.type === 'text' ? { ...current, font } : current,
+  if (offered.length > 0 && !offered.includes(font)) return rejected('font', found.entry.layer.id)
+  if (found.entry.layer.font === font) return unchanged()
+  return changed(
+    updateLayer(state, found.index, (current) => (current.type === 'text' ? { ...current, font } : current)),
   )
 }
 
-export function evaluateShopperEdit(state: ShopperState, edit: unknown): ShopperState | undefined {
-  if (!isRecord(edit)) return undefined
+export function evaluateShopperEditDetailed(state: ShopperState, edit: unknown): ShopperEditEvaluation {
+  if (!isRecord(edit)) return rejected('malformed')
   switch (edit.type) {
     case 'finish':
       return evaluateFinish(state, edit)
@@ -218,6 +268,11 @@ export function evaluateShopperEdit(state: ShopperState, edit: unknown): Shopper
     case 'font':
       return evaluateFont(state, edit)
     default:
-      return undefined
+      return rejected('malformed')
   }
+}
+
+export function evaluateShopperEdit(state: ShopperState, edit: unknown): ShopperState | undefined {
+  const result = evaluateShopperEditDetailed(state, edit)
+  return result.status === 'changed' ? result.state : undefined
 }

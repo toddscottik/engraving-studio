@@ -10,6 +10,7 @@ import {
 } from '../geometry/geometry.ts'
 import { engravingArea, frame } from '../geometry/surface.ts'
 import { draftLayers } from '../merchant/draft.ts'
+import { captionWordingWithinLimits, isBlankWording } from './limits.ts'
 import type { ShopperSession } from './session.ts'
 
 export const shopperBlockerCodes = [
@@ -87,21 +88,20 @@ export function validateShopperSubmission(
   const targetId = targetText?.id
 
   if (name === null) addBlocker(blockers, 'example-only', targetId)
-  else if (name.trim().length === 0) addBlocker(blockers, 'blank', targetId)
+  else if (isBlankWording(name)) addBlocker(blockers, 'blank', targetId)
 
   for (const entry of preset.startingLayers) {
     const layer = entry.layer
     if (layer.type !== 'text') continue
     const isTarget = targetText?.id === layer.id
     const text = isTarget && name !== null ? name : layer.text
-    if (!isTarget && entry.caption?.required === true && layer.text.trim().length === 0)
+    if (!isTarget && entry.caption?.required === true && isBlankWording(layer.text))
       addBlocker(blockers, 'blank', layer.id)
     const maxLength = entry.caption?.maxLength ?? 128
-    if (Array.from(text).length > 128 || Array.from(text.normalize()).length > maxLength)
-      addBlocker(blockers, 'over-limit', layer.id)
+    if (!captionWordingWithinLimits(text, maxLength)) addBlocker(blockers, 'over-limit', layer.id)
   }
 
-  if (name !== null && name.trim().length > 0 && targetText && name !== targetText.text)
+  if (name !== null && !isBlankWording(name) && targetText && name !== targetText.text)
     addBlocker(blockers, 'stale-name', targetId)
 
   if (!targetText) {
@@ -143,10 +143,9 @@ export function validateShopperSubmission(
     }
   }
 
-  const selectedFinish =
-    finishId.trim().length > 0
-      ? preset.finishes.find((option) => option.id === finishId && option.id.trim().length > 0)
-      : undefined
+  const selectedFinish = isBlankWording(finishId)
+    ? undefined
+    : preset.finishes.find((option) => option.id === finishId && !isBlankWording(option.id))
   if (!selectedFinish) addBlocker(blockers, 'finish')
 
   const { surface } = preset
