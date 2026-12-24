@@ -23,6 +23,8 @@ pnpm dev
 
 Open the URL Vite prints. The calibrated example loads without an account, backend or machine profile.
 
+Local merchant preset storage, PostgreSQL 17 migrations and the merchant/shopper HTTP API are optional. Personal editing, local save/reopen and SVG/PDF exports keep working offline with no service or database. See [the service guide](docs/service.md) for local setup and the issue #4 acceptance reproduction steps.
+
 **Try a boundary check.** Choose **Arch up**, then drag the caption toward the center of the ring. Orange hatching marks the part of each letter that crosses the inner edge. Both exports are disabled until the artwork fits again. Press **Undo** once to restore the placement.
 
 ### Delegate an issue in Orca desktop
