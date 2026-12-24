@@ -5,6 +5,7 @@ import { engravingArea, type Surface } from '../geometry/surface.ts'
 import { draftLayers, type MerchantDraft, type StartingLayer } from '../merchant/draft.ts'
 import type { MerchantVariant } from '../merchant/variant.ts'
 import { validateShopperSubmission } from './fit.ts'
+import { restoreShopperSession, type ShopperRestoreInput } from './restore.ts'
 import { shopperFontAllowed, shopperOfferedFonts } from './rules.ts'
 import type { ShopperSession } from './session.ts'
 import { useShopperSession } from './useShopperSession.ts'
@@ -25,7 +26,12 @@ function captionText(session: ShopperSession, layerId: string): string | undefin
   return layer?.type === 'text' ? layer.text : undefined
 }
 
-export function useGuidedShopper(variant: MerchantVariant, fonts: Fonts) {
+export function useGuidedShopper(
+  variant: MerchantVariant,
+  fonts: Fonts,
+  restore?: ShopperRestoreInput,
+  allowActiveFontFallback = true,
+) {
   const initial = useMemo(() => {
     const target = selectGuidedTarget(variant.preset)
     const initialPositions = new Map<string, GuidedShopperPosition>()
@@ -37,10 +43,21 @@ export function useGuidedShopper(variant: MerchantVariant, fonts: Fonts) {
       initialPositions,
     }
   }, [variant])
-  const shop = useShopperSession(variant, fonts, initial.targetId, { nameInput: null })
+  const restored = useMemo(
+    () =>
+      restore
+        ? restoreShopperSession(variant, restore.baseline, restore.snapshot, initial.targetId)
+        : undefined,
+    [initial.targetId, restore, variant],
+  )
+  const shop = useShopperSession(variant, fonts, initial.targetId, {
+    nameInput: restore ? restore.snapshot.name : null,
+    ...(restored ? { initialSession: restored.session } : {}),
+    allowActiveFontFallback,
+  })
   // null means the original merchant caption is only an example. The input
   // becomes a live string as soon as the shopper edits it, even when empty.
-  const [name, setName] = useState<string | null>(null)
+  const [name, setName] = useState<string | null>(restore ? restore.snapshot.name : null)
 
   const areaResult = useMemo(() => {
     const surface = shop.session.preset.surface as Surface

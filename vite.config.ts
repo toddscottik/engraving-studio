@@ -1,4 +1,7 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+
+const page = (name: string) => fileURLToPath(new URL(name, import.meta.url))
 
 export default defineConfig({
   // Keep the static build portable across GitHub Pages project paths.
@@ -8,6 +11,10 @@ export default defineConfig({
   build: {
     license: { fileName: 'THIRD_PARTY_LICENSES.md' },
     rollupOptions: {
+      input: {
+        main: page('index.html'),
+        embed: page('embed.html'),
+      },
       output: {
         manualChunks: {
           react: ['react', 'react-dom/client'],

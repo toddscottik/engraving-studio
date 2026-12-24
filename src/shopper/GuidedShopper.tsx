@@ -5,6 +5,7 @@ import { bundledFonts } from '../editor/artwork/bundledFonts.ts'
 import type { FontName, Fonts } from '../geometry/geometry.ts'
 import type { MerchantVariant } from '../merchant/variant.ts'
 import { FitFeedback } from './FitFeedback.tsx'
+import type { ShopperRestoreInput } from './restore.ts'
 import { ShopperCanvas } from './ShopperCanvas.tsx'
 import { ShopperConfirmation } from './ShopperConfirmation.tsx'
 import { ShopperName } from './ShopperName.tsx'
@@ -20,6 +21,12 @@ export type GuidedShopperProps = {
   fonts?: Fonts
   onExit: () => void
   onSubmit?: (submission: ShopperSubmissionSnapshot) => void | Promise<void>
+  // Remount with a restored input after a stale revision; the flow starts in
+  // the unconfirmed edit step and revalidates against the new pinned variant.
+  restore?: ShopperRestoreInput
+  // Storefront embeds supply pinned fonts only; they must never load the
+  // active editor font bundle as a fallback.
+  allowActiveFontFallback?: boolean
 }
 
 const focusableSelector =
@@ -35,8 +42,15 @@ function focusableControls(dialog: HTMLElement) {
   })
 }
 
-export function GuidedShopper({ variant, fonts = bundledFonts, onExit, onSubmit }: GuidedShopperProps) {
-  const controller = useGuidedShopper(variant, fonts)
+export function GuidedShopper({
+  variant,
+  fonts = bundledFonts,
+  onExit,
+  onSubmit,
+  restore,
+  allowActiveFontFallback = true,
+}: GuidedShopperProps) {
+  const controller = useGuidedShopper(variant, fonts, restore, allowActiveFontFallback)
   const submission = useShopperSubmission({
     session: controller.session,
     name: controller.name,

@@ -27,13 +27,27 @@ function initialSelection(preset: MerchantDraft, preferredId?: string) {
   return draftLayers(preset).find((layer) => starting.has(layer.id))?.id ?? ''
 }
 
+const pinnedFontError = 'A required lettering font is not pinned by this personalization session.'
+
 export function useShopperSession(
   variant: MerchantVariant,
   fonts: Fonts = bundledFonts,
   initialLayerId?: string,
-  sessionOptions?: { nameInput?: string | null },
+  sessionOptions?: {
+    nameInput?: string | null
+    initialSession?: ShopperSession
+    allowActiveFontFallback?: boolean
+  },
 ) {
-  const [session, setSession] = useState(() => createShopperSession(variant, sessionOptions))
+  const allowActiveFontFallback = sessionOptions?.allowActiveFontFallback !== false
+  const [session, setSession] = useState(
+    () =>
+      sessionOptions?.initialSession ??
+      createShopperSession(
+        variant,
+        sessionOptions?.nameInput === undefined ? {} : { nameInput: sessionOptions.nameInput },
+      ),
+  )
   const sessionRef = useRef(session)
   sessionRef.current = session
   const [selectedId, setSelectedId] = useState(() => initialSelection(session.preset, initialLayerId))
@@ -97,6 +111,10 @@ export function useShopperSession(
         requested.add(layer.font)
     }
     if (!requested.size) return
+    if (!allowActiveFontFallback) {
+      setFontStatus({ loading: false, error: pinnedFontError })
+      return
+    }
     fontPending.current += 1
     fontError.current = ''
     setFontStatus({ loading: true, error: '' })
@@ -119,7 +137,7 @@ export function useShopperSession(
     return () => {
       active = false
     }
-  }, [fonts, session.preset])
+  }, [allowActiveFontFallback, fonts, session.preset])
 
   async function changeFont(layerId: string, font: FontName) {
     const request = ++fontRequest.current
@@ -128,7 +146,13 @@ export function useShopperSession(
     setFontStatus({ loading: true, error: '' })
     let errorMessage: string | undefined
     try {
-      if (!fonts[font]) await loadFamily(font)
+      if (!fonts[font]) {
+        if (!allowActiveFontFallback) {
+          errorMessage = pinnedFontError
+          return false
+        }
+        await loadFamily(font)
+      }
       if (request !== fontRequest.current) return false
       const next = applyShopperEdit(sessionRef.current, { type: 'font', layerId, font })
       if (next === sessionRef.current) {
