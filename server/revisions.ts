@@ -96,10 +96,12 @@ function bytesFrom(value: Buffer | Uint8Array): Buffer {
   return Buffer.isBuffer(value) ? value : Buffer.from(value)
 }
 
+function compareCodeUnits(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0
+}
+
 function manifestFrom(entries: Iterable<readonly [string, string]>): Record<string, string> {
-  return Object.fromEntries(
-    [...entries].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-  )
+  return Object.fromEntries([...entries].sort(([left], [right]) => compareCodeUnits(left, right)))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -304,17 +306,20 @@ export async function readPublishedRevision(
        FROM revision_assets ra
        JOIN assets a
          ON a.shop_id = ra.shop_id AND a.sha256 = ra.asset_sha256
-      WHERE ra.revision_id = $1 AND ra.shop_id = $2 AND ra.variant_id = $3
-      ORDER BY ra.asset_name`,
+      WHERE ra.revision_id = $1 AND ra.shop_id = $2 AND ra.variant_id = $3`,
     [revision.id, revision.shop_id, revision.variant_id],
   )
-  const assets: RevisionAsset[] = assetsResult.rows.map((asset) => ({
-    name: asset.asset_name,
-    sha256: asset.asset_sha256,
-    byteLength: asset.byte_length,
-    mediaType: asset.media_type,
-    contentBase64: bytesFrom(asset.bytes).toString('base64'),
-  }))
+  // PostgreSQL locale collations order mixed-case names differently from the
+  // JavaScript code-unit order used by manifests and the editor API.
+  const assets: RevisionAsset[] = assetsResult.rows
+    .map((asset) => ({
+      name: asset.asset_name,
+      sha256: asset.asset_sha256,
+      byteLength: asset.byte_length,
+      mediaType: asset.media_type,
+      contentBase64: bytesFrom(asset.bytes).toString('base64'),
+    }))
+    .sort((left, right) => compareCodeUnits(left.name, right.name))
   const content =
     typeof revision.content === 'string'
       ? (JSON.parse(revision.content) as VariantContent)

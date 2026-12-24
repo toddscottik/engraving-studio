@@ -7,7 +7,7 @@ import { closeDatabase } from '../../server/db.ts'
 import { bundledFontAssetName, loadBundledFontBundle, type BundledFontBundle } from '../../server/fonts.ts'
 import { runMigrations } from '../../server/migrate.ts'
 import { readCurrentRevisionPointer } from '../../server/revisions.ts'
-import { assetsDigest, contentDigest, integrationSkipReason } from './helpers.ts'
+import { assetsDigest, contentDigest, integrationSkipReason, sortByCodeUnits } from './helpers.ts'
 import {
   SHOP_A,
   SHOP_B,
@@ -1198,14 +1198,16 @@ test(
       const dupManifestRows = await pool.query<{ asset_name: string; asset_sha256: string }>(
         `SELECT asset_name, asset_sha256
            FROM review_assets
-          WHERE review_id = $1 AND asset_name IN ($2, $3)
-          ORDER BY asset_name`,
+          WHERE review_id = $1 AND asset_name IN ($2, $3)`,
         [dupReview.reviewId, dupOne.name, dupTwo.name],
       )
-      assert.deepEqual(dupManifestRows.rows, [
-        { asset_name: dupOne.name, asset_sha256: dupOne.sha256 },
-        { asset_name: dupTwo.name, asset_sha256: dupOne.sha256 },
-      ])
+      assert.deepEqual(
+        sortByCodeUnits(dupManifestRows.rows, (row) => row.asset_name),
+        [
+          { asset_name: dupOne.name, asset_sha256: dupOne.sha256 },
+          { asset_name: dupTwo.name, asset_sha256: dupOne.sha256 },
+        ],
+      )
 
       const [publishXY, publishYX] = await Promise.all([
         postPublicationRequest(

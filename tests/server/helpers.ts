@@ -45,6 +45,14 @@ export function assetsDigest(manifest: Record<string, string>): string {
   return sha256Hex(canonicalJson(manifest))
 }
 
+export function compareCodeUnits(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0
+}
+
+export function sortByCodeUnits<T>(items: readonly T[], key: (item: T) => string): T[] {
+  return [...items].sort((left, right) => compareCodeUnits(key(left), key(right)))
+}
+
 export type TestDatabase = {
   schema: string
   url: string

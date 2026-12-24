@@ -8,7 +8,7 @@ import {
   readCurrentRevisionPointer,
   readPublishedRevision,
 } from '../../server/revisions.ts'
-import { assetsDigest, contentDigest, integrationSkipReason } from './helpers.ts'
+import { assetsDigest, contentDigest, integrationSkipReason, sortByCodeUnits } from './helpers.ts'
 import {
   ACTOR_A,
   OTHER_VARIANT_ID,
@@ -107,6 +107,16 @@ async function tableCounts(pool: Pool): Promise<TableCounts> {
 }
 
 async function reviewSnapshot(pool: Pool) {
+  const reviewAssets = await pool.query<{
+    review_id: string
+    shop_id: string
+    variant_id: string
+    asset_name: string
+    asset_sha256: string
+  }>(
+    `SELECT review_id, shop_id, variant_id, asset_name, asset_sha256
+       FROM review_assets`,
+  )
   return {
     reviews: (
       await pool.query(
@@ -115,13 +125,7 @@ async function reviewSnapshot(pool: Pool) {
           ORDER BY id`,
       )
     ).rows,
-    reviewAssets: (
-      await pool.query(
-        `SELECT review_id, shop_id, variant_id, asset_name, asset_sha256
-           FROM review_assets
-          ORDER BY review_id, asset_name`,
-      )
-    ).rows,
+    reviewAssets: sortByCodeUnits(reviewAssets.rows, (row) => `${row.review_id}\0${row.asset_name}`),
   }
 }
 
@@ -142,6 +146,16 @@ async function assetRows(pool: Pool) {
 }
 
 async function publishedSnapshot(pool: Pool) {
+  const revisionAssets = await pool.query<{
+    revision_id: string
+    shop_id: string
+    variant_id: string
+    asset_name: string
+    asset_sha256: string
+  }>(
+    `SELECT revision_id, shop_id, variant_id, asset_name, asset_sha256
+       FROM revision_assets`,
+  )
   return {
     revisions: (
       await pool.query(
@@ -151,13 +165,7 @@ async function publishedSnapshot(pool: Pool) {
           ORDER BY id`,
       )
     ).rows,
-    revisionAssets: (
-      await pool.query(
-        `SELECT revision_id, shop_id, variant_id, asset_name, asset_sha256
-           FROM revision_assets
-          ORDER BY revision_id, asset_name`,
-      )
-    ).rows,
+    revisionAssets: sortByCodeUnits(revisionAssets.rows, (row) => `${row.revision_id}\0${row.asset_name}`),
     pointers: (
       await pool.query(
         `SELECT shop_id, variant_id, current_revision_id, updated_at
@@ -329,16 +337,17 @@ test(
       const revisionAssetsA = await pool.query<{ asset_name: string; asset_sha256: string }>(
         `SELECT asset_name, asset_sha256
            FROM revision_assets
-          WHERE revision_id = $1 AND shop_id = $2 AND variant_id = $3
-          ORDER BY asset_name`,
+          WHERE revision_id = $1 AND shop_id = $2 AND variant_id = $3`,
         [publishedA.revisionId, SHOP_A, VARIANT_ID],
       )
       assert.deepEqual(
-        revisionAssetsA.rows,
-        Object.entries(manifestA).map(([asset_name, asset_sha256]) => ({
-          asset_name,
-          asset_sha256,
-        })),
+        sortByCodeUnits(revisionAssetsA.rows, (row) => row.asset_name),
+        sortByCodeUnits(Object.entries(manifestA), ([asset_name]) => asset_name).map(
+          ([asset_name, asset_sha256]) => ({
+            asset_name,
+            asset_sha256,
+          }),
+        ),
       )
 
       const reviewBResponse = await postReviewRequest(
@@ -450,20 +459,29 @@ test(
         asset_sha256: string
       }>(
         `SELECT revision_id, shop_id, variant_id, asset_name, asset_sha256
-           FROM revision_assets
-          ORDER BY revision_id, asset_name`,
+           FROM revision_assets`,
       )
-      assert.equal(allRevisionAssets.rows.length, effectiveAssetsA.length + effectiveAssetsB.length)
-      for (const row of allRevisionAssets.rows) {
+      const sortedRevisionAssets = sortByCodeUnits(
+        allRevisionAssets.rows,
+        (row) => `${row.revision_id}\0${row.asset_name}`,
+      )
+      assert.equal(sortedRevisionAssets.length, effectiveAssetsA.length + effectiveAssetsB.length)
+      for (const row of sortedRevisionAssets) {
         assert.equal(row.shop_id, SHOP_A)
         assert.equal(row.variant_id, VARIANT_ID)
       }
       const assetNamesFor = (revisionId: string) =>
-        allRevisionAssets.rows
+        sortedRevisionAssets
           .filter((row) => row.revision_id === revisionId)
           .map((row) => [row.asset_name, row.asset_sha256])
-      assert.deepEqual(assetNamesFor(publishedA.revisionId), Object.entries(manifestA))
-      assert.deepEqual(assetNamesFor(publishedB.revisionId), Object.entries(manifestB))
+      assert.deepEqual(
+        assetNamesFor(publishedA.revisionId),
+        sortByCodeUnits(Object.entries(manifestA), ([asset_name]) => asset_name),
+      )
+      assert.deepEqual(
+        assetNamesFor(publishedB.revisionId),
+        sortByCodeUnits(Object.entries(manifestB), ([asset_name]) => asset_name),
+      )
 
       const uniqueExpectedAssets = new Map(
         [...effectiveAssetsA, ...effectiveAssetsB].map((asset) => [asset.sha256, asset]),

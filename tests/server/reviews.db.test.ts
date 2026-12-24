@@ -37,6 +37,7 @@ import {
   createTestDatabase,
   integrationSkipReason,
   sha256Hex,
+  sortByCodeUnits,
 } from './helpers.ts'
 import {
   expectedEffectiveAssets,
@@ -284,6 +285,17 @@ async function seedPublishedState(pool: Pool): Promise<{ revisionId: string; rev
 }
 
 async function publishedSnapshot(pool: Pool) {
+  const revisionAssets = await pool.query<{
+    revision_id: string
+    shop_id: string
+    variant_id: string
+    asset_name: string
+    asset_sha256: string
+    media_type: string
+  }>(
+    `SELECT revision_id, shop_id, variant_id, asset_name, asset_sha256, media_type
+       FROM revision_assets`,
+  )
   return {
     revisions: (
       await pool.query(
@@ -293,13 +305,7 @@ async function publishedSnapshot(pool: Pool) {
           ORDER BY id`,
       )
     ).rows,
-    revisionAssets: (
-      await pool.query(
-        `SELECT revision_id, shop_id, variant_id, asset_name, asset_sha256, media_type
-           FROM revision_assets
-          ORDER BY revision_id, asset_name`,
-      )
-    ).rows,
+    revisionAssets: sortByCodeUnits(revisionAssets.rows, (row) => `${row.revision_id}\0${row.asset_name}`),
     pointers: (
       await pool.query(
         `SELECT shop_id, variant_id, current_revision_id, updated_at
@@ -420,19 +426,20 @@ test(
 
       const reviewAssets = await pool.query<ReviewAssetRow>(
         `SELECT review_id, shop_id, variant_id, asset_name, asset_sha256, media_type
-           FROM review_assets
-          ORDER BY asset_name`,
+           FROM review_assets`,
       )
       assert.deepEqual(
-        reviewAssets.rows,
-        Object.entries(expectedManifest).map(([asset_name, asset_sha256]) => ({
-          review_id: recorded.reviewId,
-          shop_id: SHOP_A,
-          variant_id: VARIANT_ID,
-          asset_name,
-          asset_sha256,
-          media_type: expectedMediaTypes[asset_name],
-        })),
+        sortByCodeUnits(reviewAssets.rows, (row) => row.asset_name),
+        sortByCodeUnits(Object.entries(expectedManifest), ([asset_name]) => asset_name).map(
+          ([asset_name, asset_sha256]) => ({
+            review_id: recorded.reviewId,
+            shop_id: SHOP_A,
+            variant_id: VARIANT_ID,
+            asset_name,
+            asset_sha256,
+            media_type: expectedMediaTypes[asset_name],
+          }),
+        ),
       )
       assert.deepEqual(await tableCounts(pool), {
         ...zeroCounts,
@@ -956,30 +963,33 @@ test(
 
       const reviewAssetsAfterAllowed = await pool.query<ReviewAssetRow>(
         `SELECT review_id, shop_id, variant_id, asset_name, asset_sha256, media_type
-           FROM review_assets
-          ORDER BY review_id, asset_name`,
+           FROM review_assets`,
       )
-      const expectedReviewAssetRows = [
-        ...Object.entries(baselineManifest).map(([asset_name, asset_sha256]) => ({
-          review_id: baseline.reviewId,
-          shop_id: SHOP_A,
-          variant_id: VARIANT_ID,
-          asset_name,
-          asset_sha256,
-          media_type: baselineMediaTypes[asset_name],
-        })),
-        ...Object.entries(allowedManifest).map(([asset_name, asset_sha256]) => ({
-          review_id: allowed.reviewId,
-          shop_id: SHOP_A,
-          variant_id: VARIANT_ID,
-          asset_name,
-          asset_sha256,
-          media_type: allowedMediaTypes[asset_name],
-        })),
-      ].sort((left, right) =>
-        `${left.review_id}:${left.asset_name}`.localeCompare(`${right.review_id}:${right.asset_name}`),
+      const expectedReviewAssetRows = sortByCodeUnits(
+        [
+          ...Object.entries(baselineManifest).map(([asset_name, asset_sha256]) => ({
+            review_id: baseline.reviewId,
+            shop_id: SHOP_A,
+            variant_id: VARIANT_ID,
+            asset_name,
+            asset_sha256,
+            media_type: baselineMediaTypes[asset_name],
+          })),
+          ...Object.entries(allowedManifest).map(([asset_name, asset_sha256]) => ({
+            review_id: allowed.reviewId,
+            shop_id: SHOP_A,
+            variant_id: VARIANT_ID,
+            asset_name,
+            asset_sha256,
+            media_type: allowedMediaTypes[asset_name],
+          })),
+        ],
+        (row) => `${row.review_id}\0${row.asset_name}`,
       )
-      assert.deepEqual(reviewAssetsAfterAllowed.rows, expectedReviewAssetRows)
+      assert.deepEqual(
+        sortByCodeUnits(reviewAssetsAfterAllowed.rows, (row) => `${row.review_id}\0${row.asset_name}`),
+        expectedReviewAssetRows,
+      )
       assert.equal(
         reviewAssetsAfterAllowed.rows.find(
           (row) => row.review_id === allowed.reviewId && row.asset_name === conflicting.name,
