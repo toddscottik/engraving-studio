@@ -8,7 +8,7 @@ For `$dev-orchestrator`, “Orca issue” or requests to run or resume an issue 
 
 Name new branches for the work, using `<type>/<issue-number>-<short-description>` (for example, `feat/2-shopper-layer-permissions`). Omit the number and its hyphen for work without an issue. Follow the [branch conventions](docs/orca.md#branch-names) and keep existing branches on resume.
 
-Use [Conventional Commits](docs/orca.md#commit-messages). For issue work, include a `Refs: #N` footer on each commit using the verified GitHub issue number. Keep issue closure separate.
+Use [one-line Conventional Commits](docs/orca.md#commit-messages). For issue work, end the line with the verified GitHub issue number in parentheses, such as `(#2)`. Omit bodies and footers. Keep issue closure separate.
 
 Read [the product brief](docs/product.md) before changing editor behavior. For geometry, calibration, or export work, also read [the chainring reference notes](references/chainring/README.md) and inspect the [example data](references/chainring/template.json).
 

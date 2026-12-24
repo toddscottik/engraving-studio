@@ -1,6 +1,6 @@
 # Orca desktop project settings
 
-Use the user skill `$dev-orchestrator` from the coordinating Codex chat. Load
+Use the user skill `$dev-orchestrator` from an OpenCode 2 chat with OpenCode Go DeepSeek V4.1 Flash High. Load
 `~/.agents/skills/dev-orchestrator/SKILL.md` on every start or resume. If unavailable,
 report the missing skill and stop. Never run OpenCode directly or bypass native Orca workers.
 
@@ -11,7 +11,7 @@ report the missing skill and stop. Never run OpenCode directly or bypass native 
 | Board tracking | Required for issue runs in every mode. Track the selected issue as one card. Keep its implementation tasks in the checklist. |
 | Single-select field | `Status` |
 | Status options | `Backlog` → `Ready` → `In progress` → `In review` → `Done`. Changes requested return to `In progress` while fixes remain. **No status** means the field is empty. |
-| Blocked status | `Blocked` applies when the selected issue cannot advance because of an unmet dependency, a required decision, a confirmed unrecoverable failure or two unsuccessful review fixes. |
+| Blocked status | `Blocked` applies when the selected issue cannot advance because of an unmet dependency, a required decision, a confirmed unrecoverable failure or unresolved findings after the review limit and any required adjudication. |
 | Base branch | `main` |
 | Issue workspace | `issue-N` with the numeric GitHub issue number |
 | Issue branch | `<type>/<issue-number>-<short-description>` |
@@ -20,9 +20,25 @@ report the missing skill and stop. Never run OpenCode directly or bypass native 
 | Acceptance and manual verification | Follow [AGENTS.md](../AGENTS.md), the issue criteria and relevant [milestone scenarios](first-milestone.md). Report pending physical part, printer and workshop checks. |
 
 New issues enter Backlog. Ready requires a defined checklist and satisfied dependencies.
-Implementation or test dispatch starts In progress. Sol's review starts In review.
-Done requires Sol's approval, passing checks and all required acceptance criteria verified.
+Implementation or test dispatch starts In progress. Accepted review dispatch starts In review.
+Done requires the designated reviewer's PASS, passing checks and all required acceptance criteria verified.
 Moving a card to Done leaves the issue open. Leave unrelated issues and their dependencies alone.
+
+## Review policy
+
+Use separate native Orca chats. DeepSeek V4.1 Flash uses Low for exploration, High for
+coordination, implementation, testing and routine review, and Max for stronger review.
+Check the selected Go provider and effort in each chat. A new chat can inherit a different default.
+
+Route architecture, data migrations, security, public contracts and difficult algorithms
+directly to GPT-6.2 Sol. Examples include shop isolation, database migrations, changes to
+saved project formats or the storefront API, and new geometry or calibration algorithms.
+Apply these triggers in every mode. A documentation edit mentioning one of these areas
+does not itself change the behavior.
+
+Each finding needs an ID, severity, affected code, expected and actual behavior, evidence,
+impact and a test for the fix. After two disputed review exchanges, Sol decides the next
+review. Keep the card In review during adjudication. The two-fix limit still applies.
 
 ## Branch names
 
@@ -48,25 +64,21 @@ even if the issue title, work type or naming convention has changed.
 ## Commit messages
 
 Follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
-Use `type(scope): summary` with an optional scope. Write a short imperative summary
+Use exactly one line, `type(scope): summary (#N)`, with an optional scope. Write a short imperative summary
 of the change. Choose the type from the actual diff, even when it differs from the branch prefix.
 Use `feat` for features, `fix` for bugs, and `docs`, `test`, `refactor`, `perf`, `build`,
 `ci`, `style`, `chore` or `revert` as appropriate.
 
 ```text
-feat(shopper): enforce layer permissions in preview
-
-Refs: #2
+feat(shopper): enforce layer permissions in preview (#2)
 ```
 
-Add a body when the reason needs explaining. Separate the header, optional body
-and footer block with blank lines. For breaking changes, add `!` before the colon
-and explain the impact in a `BREAKING CHANGE:` footer.
-
-Every commit for an issue carries its own `Refs: #N` footer. Use the verified issue
-number, never a checklist ID or dependency. Omit the footer for work without an issue.
+Do not add a body or footers. For breaking changes, add `!` before the colon and
+describe the breaking change in the summary.
+Use the verified GitHub issue number on every related commit, never a checklist ID
+or dependency. Omit the suffix for work without an issue.
 Avoid closing keywords unless the user explicitly requests issue closure.
-Orca workers leave edits uncommitted. Astra proposes the message at handoff and
+Orca workers leave edits uncommitted. The coordinator proposes the message at handoff and
 commits only when explicitly requested.
 
 ## Issue dependencies

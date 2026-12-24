@@ -29,17 +29,19 @@ Local merchant preset storage, PostgreSQL 17 migrations and the merchant/shopper
 
 ### Delegate an issue in Orca desktop
 
-In the **main** workspace, open a Codex **Chat** with **GPT-6.3 Astra** and **High** effort.
+In the **main** workspace, open an **OpenCode 2 Chat** and select
+**OpenCode Go → DeepSeek V4.1 Flash → High**.
 With the user skill installed, send `$dev-orchestrator #42` with your issue number, or
 `$dev-orchestrator create and implement a reset button for zoom`. Append `plan only` to
 preview tasks privately. Use `$dev-orchestrator resume #42` in the same chat to resume.
 
-The skill reads [project settings](docs/orca.md) and updates a GitHub checklist. Open the **issue-N** workspace
-to follow the **OpenCode 2** implementation chat and the separate **Codex** review chat.
-Use Chat mode for both agents. In Orca's OpenCode 2 model picker, select **OpenCode Go**
-and the model specified by the skill. Verify the provider and model on resumed chats too.
-Astra sends fixes back to the same worker. OpenCode workers send task context and code
-to the selected provider. Changes stay local until you request publication.
+If the chat does not recognize the shortcut, ask it to read
+`~/.agents/skills/dev-orchestrator/SKILL.md` and follow it for your request.
+The coordinator reads [project settings](docs/orca.md) and updates a GitHub checklist.
+Open **issue-N** to follow the separate worker chats. DeepSeek reviews routine changes.
+[Expert review](docs/orca.md#review-policy) uses GPT-6.2 Sol when required.
+Verify the provider, model and effort when Orca asks, including on resume.
+Workers send task context and code to the selected provider. Changes stay local until you request publication.
 
 ## Engineering decisions
 
