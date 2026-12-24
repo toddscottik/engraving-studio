@@ -4,7 +4,7 @@
 
 Start with one product face, one allowed region, multiple exclusions and one storefront. Use the existing [personal editor](first-milestone.md) for authoring and the [product brief](product.md) for physical units, calibration and exports. Personal projects must keep working locally without a merchant account, backend or machine profile.
 
-**Current progress.** Local preset authoring and the isolated shopper preview are implemented. The mobile ordering flow, publishing, storefront integration and workshop order handling remain proposed.
+**Current progress.** Local preset authoring and the isolated shopper preview are implemented. The optional TypeScript/PostgreSQL [service](service.md) implements merchant-authenticated review recording, server-side publication eligibility, immutable publication and pinned revision retrieval with versioned assets including bundled fonts, and anonymous shopper sessions pinned to a shop, variant and revision. The mobile ordering flow, server-side shopper submission validation and outline reconstruction, storefront cart/pricing integration, and workshop order handling remain proposed; storefront/editor service wiring and physical workshop checks are still pending.
 
 ## Pilot requirements
 
@@ -44,9 +44,9 @@ Separate the merchant's editable draft from a snapshot used by customer preview.
 
 **Depends on** M1 and personal tasks 03, 05 and 06.
 
-Use the planned TypeScript service and PostgreSQL to store immutable published revisions and their referenced assets. Publishing changes which revision new sessions open. Keep prior orders reproducible. Authorize merchant operations by shop and scope shopper sessions to one variant and revision.
+The optional TypeScript service and PostgreSQL migration now store immutable published revisions with versioned assets, enforce merchant authorization by shop/server-side review eligibility, and open anonymous shopper sessions pinned to a shop, variant and revision; publishing changes which revision new sessions pin while prior revisions remain reproducible. Server-side validation of shopper-submitted edits and outline rebuilding, plus storefront order binding, remain proposed for this milestone.
 
-Accept only permitted edits. Rebuild the design from the published preset on the server, including text outlines. Reuse the editor's millimetre geometry checks. Ignore client claims about validity. Save a submitted revision only after validation succeeds. If the preset changed while the shopper was editing, preserve their text and require a fresh preview and confirmation before submission.
+Accept only permitted shopper edits when submission validation is implemented. Rebuild the design from the published preset on the server, including text outlines, reuse the editor's millimetre geometry checks, and ignore client claims about validity. Save a submitted revision only after validation succeeds. If the preset changed while the shopper was editing, preserve their text and require a fresh preview and confirmation before submission. The local preview and the optional service's pinned revision snapshots remain usable without an account or machine profile.
 
 **Demonstrate** a long name crossing the inner arc, then a short name that fits. On a wider test region, check a thick stroke crossing a circular exclusion. Verify browser and server agree. Reject forged changes to a locked transform, finish or variant. A missing machine profile reports unknown and permits an otherwise valid design. Keep machine reach advisory in the pilot and flag known conflicts for workshop review.
 
