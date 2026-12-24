@@ -290,7 +290,30 @@ test('R1-01 bundled font assets have deterministic names, exact bytes and select
     radius: 85,
   })
   const usedOnlyVariant = reviewedVariant({ draft: usedOnlyDraft })
-  assert.deepEqual(requiredBundledFontFamilies(usedOnlyVariant), ['Inter', 'Oswald'])
+  // Empty caption.fonts offers every bundled family through shopperOfferedFonts,
+  // so all offered faces are pinned even when only Inter and Oswald are used.
+  assert.deepEqual(requiredBundledFontFamilies(usedOnlyVariant), [...fontNames])
+  const usedOnlyPrepared = await prepareVariantReview(reviewRequestBody({ variant: usedOnlyVariant }), {
+    fonts: bundle.fonts,
+    fontBundle: bundle,
+  })
+  const expectedUsedOnly = expectedBundledAssetsForVariant(usedOnlyVariant)
+  assert.equal(expectedUsedOnly.length, 16)
+  assert.deepEqual(
+    usedOnlyPrepared.assets.map((asset) => asset.name),
+    expectedUsedOnly.map((asset) => asset.name),
+  )
+  assert.deepEqual(usedOnlyPrepared.manifest, expectedEffectiveManifest(usedOnlyVariant, []))
+
+  const omittedCaptionDraft = sampleMerchantDraft()
+  delete (omittedCaptionDraft.startingLayers[0].caption as { fonts?: unknown }).fonts
+  const omittedCaptionVariant = reviewedVariant({ draft: omittedCaptionDraft })
+  assert.deepEqual(requiredBundledFontFamilies(omittedCaptionVariant), [...fontNames])
+
+  const explicitDraft = sampleMerchantDraft()
+  explicitDraft.startingLayers[0].caption = { required: false, maxLength: 18, fonts: ['Oswald'] }
+  const explicitVariant = reviewedVariant({ draft: explicitDraft })
+  assert.deepEqual(requiredBundledFontFamilies(explicitVariant), ['Inter', 'Oswald'])
 
   const mark = sampleMarkAsset()
   const font = sampleFontAsset()

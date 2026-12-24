@@ -231,13 +231,18 @@ test('loadMigrationFiles returns validated SQL migrations in version order', asy
   const files = await loadMigrationFiles()
   assert.deepEqual(
     files.map((file) => [file.version, file.name, file.filename]),
-    [['001', 'publication', '001_publication.sql']],
+    [
+      ['001', 'publication', '001_publication.sql'],
+      ['002', 'shopper_submissions', '002_shopper_submissions.sql'],
+    ],
   )
-  const sqlPath = fileURLToPath(new URL('../../server/migrations/001_publication.sql', import.meta.url))
-  const checksum = sha256Hex(await readFile(sqlPath))
-  assert.match(checksum, /^[0-9a-f]{64}$/)
-  assert.equal(files[0].checksum, checksum)
-  assert.equal(files[0].checksum, sha256Hex(files[0].sql))
+  for (const [index, filename] of ['001_publication.sql', '002_shopper_submissions.sql'].entries()) {
+    const sqlPath = fileURLToPath(new URL(`../../server/migrations/${filename}`, import.meta.url))
+    const checksum = sha256Hex(await readFile(sqlPath))
+    assert.match(checksum, /^[0-9a-f]{64}$/)
+    assert.equal(files[index].checksum, checksum)
+    assert.equal(files[index].checksum, sha256Hex(files[index].sql))
+  }
 })
 
 test('integration database gating uses only TEST_DATABASE_URL', () => {
@@ -267,7 +272,10 @@ test(
       const first = await runMigrations(database.pool)
       assert.deepEqual(
         first.map((result) => [result.version, result.name, result.filename, result.applied]),
-        [['001', 'publication', '001_publication.sql', true]],
+        [
+          ['001', 'publication', '001_publication.sql', true],
+          ['002', 'shopper_submissions', '002_shopper_submissions.sql', true],
+        ],
       )
       const ledgerBefore = await database.pool.query<{
         version: string
@@ -275,24 +283,36 @@ test(
         checksum: string
         applied_at: Date
       }>('SELECT version, name, checksum, applied_at FROM schema_migrations ORDER BY version')
-      assert.equal(ledgerBefore.rows.length, 1)
-      assert.equal(ledgerBefore.rows[0].version, '001')
-      assert.equal(ledgerBefore.rows[0].name, 'publication')
-      assert.equal(ledgerBefore.rows[0].checksum, first[0].checksum)
+      assert.equal(ledgerBefore.rows.length, 2)
+      assert.deepEqual(
+        ledgerBefore.rows.map((row) => [row.version, row.name]),
+        [
+          ['001', 'publication'],
+          ['002', 'shopper_submissions'],
+        ],
+      )
+      for (const [index, row] of ledgerBefore.rows.entries()) {
+        assert.equal(row.checksum, first[index].checksum)
+      }
 
       const second = await runMigrations(database.pool)
       assert.deepEqual(
         second.map((result) => [result.version, result.applied, result.checksum]),
-        [['001', false, first[0].checksum]],
+        [
+          ['001', false, first[0].checksum],
+          ['002', false, first[1].checksum],
+        ],
       )
       const ledgerAfter = await database.pool.query<{
         version: string
         checksum: string
         applied_at: Date
       }>('SELECT version, checksum, applied_at FROM schema_migrations ORDER BY version')
-      assert.equal(ledgerAfter.rows.length, 1)
-      assert.equal(ledgerAfter.rows[0].checksum, ledgerBefore.rows[0].checksum)
-      assert.equal(ledgerAfter.rows[0].applied_at.getTime(), ledgerBefore.rows[0].applied_at.getTime())
+      assert.equal(ledgerAfter.rows.length, 2)
+      assert.deepEqual(
+        ledgerAfter.rows.map((row) => [row.version, row.checksum, row.applied_at.getTime()]),
+        ledgerBefore.rows.map((row) => [row.version, row.checksum, row.applied_at.getTime()]),
+      )
 
       const tables = await database.pool.query<{ table_name: string }>(
         `SELECT table_name
@@ -310,6 +330,7 @@ test(
           'revision_assets',
           'schema_migrations',
           'shopper_sessions',
+          'shopper_submissions',
           'shops',
           'variant_reviews',
           'variants',
@@ -350,14 +371,17 @@ test('a failed migration rolls back its objects and ledger row, then reruns clea
     const recovered = await runMigrations(database.pool)
     assert.deepEqual(
       recovered.map((result) => [result.version, result.applied]),
-      [['001', true]],
+      [
+        ['001', true],
+        ['002', true],
+      ],
     )
     const ledgerAfter = await database.pool.query<{ version: string }>(
-      'SELECT version FROM schema_migrations',
+      'SELECT version FROM schema_migrations ORDER BY version',
     )
     assert.deepEqual(
       ledgerAfter.rows.map((row) => row.version),
-      ['001'],
+      ['001', '002'],
     )
   } finally {
     await database.cleanup()
@@ -372,6 +396,7 @@ test(
     try {
       const first = await runMigrations(database.pool)
       const checksum = first[0].checksum
+      const checksum002 = first[1].checksum
 
       await database.pool.query("UPDATE schema_migrations SET checksum = $1 WHERE version = '001'", [
         '0'.repeat(64),
@@ -381,22 +406,36 @@ test(
       await database.pool.query("UPDATE schema_migrations SET checksum = $1 WHERE version = '001'", [
         checksum,
       ])
+      await database.pool.query("UPDATE schema_migrations SET checksum = $1 WHERE version = '002'", [
+        '1'.repeat(64),
+      ])
+      await assert.rejects(() => runMigrations(database.pool), /changed after it was applied/)
+      await database.pool.query("UPDATE schema_migrations SET checksum = $1 WHERE version = '002'", [
+        checksum002,
+      ])
+
       await database.pool.query(
-        "INSERT INTO schema_migrations (version, name, checksum) VALUES ('002', 'removed', $1)",
+        "INSERT INTO schema_migrations (version, name, checksum) VALUES ('999', 'removed', $1)",
         [sha256Hex('removed migration')],
       )
-      await assert.rejects(() => runMigrations(database.pool), /Applied migration 002_removed is missing/)
+      await assert.rejects(() => runMigrations(database.pool), /Applied migration 999_removed is missing/)
 
-      await database.pool.query("DELETE FROM schema_migrations WHERE version = '002'")
+      await database.pool.query("DELETE FROM schema_migrations WHERE version = '999'")
       const repeated = await runMigrations(database.pool)
       assert.deepEqual(
         repeated.map((result) => [result.version, result.applied]),
-        [['001', false]],
+        [
+          ['001', false],
+          ['002', false],
+        ],
       )
       const rows = await database.pool.query<{ version: string; checksum: string }>(
         'SELECT version, checksum FROM schema_migrations ORDER BY version',
       )
-      assert.deepEqual(rows.rows, [{ version: '001', checksum }])
+      assert.deepEqual(rows.rows, [
+        { version: '001', checksum },
+        { version: '002', checksum: checksum002 },
+      ])
     } finally {
       await database.cleanup()
     }
@@ -1292,6 +1331,421 @@ test(
             (SELECT count(*)::int FROM published_revisions) AS revisions,
             (SELECT count(*)::int FROM shopper_sessions) AS sessions`)
       assert.deepEqual(counts.rows[0], { reviews: 2, revisions: 2, sessions: 2 })
+    } finally {
+      await database.cleanup()
+    }
+  },
+)
+
+test(
+  'migration 002 adds shopper submission scope, composite foreign keys, checks and append-only trigger',
+  { skip },
+  async () => {
+    const database = await createTestDatabase('migrations-submissions')
+    try {
+      const pool = database.pool
+      await runMigrations(pool)
+      await seedScopes(pool)
+      const pubA = await seedPublished(pool, {
+        shopId: shopA,
+        variantId: ring56,
+        content: contentA,
+        manifest: manifestA,
+      })
+      const pubAOther = await seedPublished(pool, {
+        shopId: shopA,
+        variantId: ring50,
+        content: contentA,
+        manifest: manifestA,
+      })
+      const pubB = await seedPublished(pool, {
+        shopId: shopB,
+        variantId: ring56,
+        content: contentB,
+        manifest: manifestShopB,
+      })
+      const sessionInsert = `INSERT INTO shopper_sessions (shop_id, variant_id, revision_id)
+        VALUES ($1, $2, $3) RETURNING id`
+      const sessionA = (await pool.query<{ id: string }>(sessionInsert, [shopA, ring56, pubA.revisionId]))
+        .rows[0].id
+      const sessionOther = (
+        await pool.query<{ id: string }>(sessionInsert, [shopA, ring50, pubAOther.revisionId])
+      ).rows[0].id
+      const sessionB = (await pool.query<{ id: string }>(sessionInsert, [shopB, ring56, pubB.revisionId]))
+        .rows[0].id
+
+      const uniqueDefinition = await pool.query<{ definition: string }>(
+        `SELECT pg_get_constraintdef(oid) AS definition
+           FROM pg_constraint
+          WHERE conrelid = 'shopper_sessions'::regclass
+            AND conname = 'shopper_sessions_submission_scope_unique'`,
+      )
+      assert.match(
+        uniqueDefinition.rows[0]?.definition ?? '',
+        /UNIQUE \(id, shop_id, variant_id, revision_id\)/,
+      )
+
+      const foreignKeys = await pool.query<{ conname: string; definition: string }>(
+        `SELECT conname, pg_get_constraintdef(oid) AS definition
+           FROM pg_constraint
+          WHERE conrelid = 'shopper_submissions'::regclass AND contype = 'f'
+          ORDER BY conname`,
+      )
+      assert.deepEqual(
+        foreignKeys.rows.map((row) => row.conname),
+        ['shopper_submissions_revision_fk', 'shopper_submissions_session_fk'],
+      )
+      const foreignKeyByName = new Map(foreignKeys.rows.map((row) => [row.conname, row.definition]))
+      assert.match(
+        foreignKeyByName.get('shopper_submissions_session_fk') ?? '',
+        /FOREIGN KEY \(session_id, shop_id, variant_id, revision_id\) REFERENCES shopper_sessions\(id, shop_id, variant_id, revision_id\) ON DELETE RESTRICT/,
+      )
+      assert.match(
+        foreignKeyByName.get('shopper_submissions_revision_fk') ?? '',
+        /FOREIGN KEY \(revision_id, shop_id, variant_id\) REFERENCES published_revisions\(id, shop_id, variant_id\) ON DELETE RESTRICT/,
+      )
+
+      const checkConstraints = await pool.query<{ conname: string }>(
+        `SELECT conname
+           FROM pg_constraint
+          WHERE conrelid = 'shopper_submissions'::regclass AND contype = 'c'
+          ORDER BY conname`,
+      )
+      assert.deepEqual(
+        checkConstraints.rows.map((row) => row.conname),
+        [
+          'shopper_submissions_content_hash_format',
+          'shopper_submissions_content_object',
+          'shopper_submissions_finish_id_not_blank',
+          'shopper_submissions_finish_object',
+          'shopper_submissions_fit_object',
+          'shopper_submissions_fit_valid',
+          'shopper_submissions_name_length',
+          'shopper_submissions_name_not_blank',
+          'shopper_submissions_preview_object',
+          'shopper_submissions_target_layer_nonempty',
+        ],
+      )
+
+      const triggers = await pool.query<{ name: string; definition: string }>(
+        `SELECT tgname AS name, pg_get_triggerdef(oid) AS definition
+           FROM pg_trigger
+          WHERE tgrelid = 'shopper_submissions'::regclass AND NOT tgisinternal`,
+      )
+      assert.equal(triggers.rows.length, 1)
+      assert.equal(triggers.rows[0]?.name, 'shopper_submissions_append_only')
+      assert.match(
+        triggers.rows[0]?.definition ?? '',
+        /BEFORE (?:DELETE OR UPDATE|UPDATE OR DELETE) ON .*shopper_submissions .*EXECUTE FUNCTION reject_append_only_mutation\(\)/,
+      )
+
+      const columns = await pool.query<{ column_name: string }>(
+        `SELECT column_name
+           FROM information_schema.columns
+          WHERE table_schema = current_schema() AND table_name = 'shopper_submissions'
+          ORDER BY ordinal_position`,
+      )
+      assert.deepEqual(
+        columns.rows.map((row) => row.column_name),
+        [
+          'id',
+          'shop_id',
+          'variant_id',
+          'session_id',
+          'revision_id',
+          'target_layer_id',
+          'name',
+          'finish_id',
+          'finish',
+          'content',
+          'content_sha256',
+          'preview',
+          'fit',
+          'created_at',
+        ],
+      )
+
+      const insertSubmission = `INSERT INTO shopper_submissions
+        (shop_id, variant_id, session_id, revision_id, target_layer_id, name, finish_id,
+         finish, content, content_sha256, preview, fit)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11::jsonb, $12::jsonb)
+        RETURNING id`
+      const validSubmission = {
+        values: (): SqlParam[] => [
+          shopA,
+          ring56,
+          sessionA,
+          pubA.revisionId,
+          'caption',
+          'ALPINE',
+          'satin',
+          JSON.stringify({ id: 'satin', name: 'Satin silver', color: '#A9B4C0' }),
+          JSON.stringify({ finishId: 'satin', preset: {} }),
+          sha256Hex('valid-submission-content'),
+          JSON.stringify({ targetLayerId: 'caption' }),
+          JSON.stringify({ valid: true, blockers: [], layers: [] }),
+        ],
+      }
+      const replace = (index: number, value: SqlParam): SqlParam[] => {
+        const values = validSubmission.values()
+        values[index] = value
+        return values
+      }
+
+      const assetsBefore = await pool.query<{ count: number }>('SELECT count(*)::int AS count FROM assets')
+      const inserted = await pool.query<{ id: string }>(insertSubmission, validSubmission.values())
+      const submissionId = inserted.rows[0].id
+      assert.match(submissionId, uuidPattern)
+      const assetsAfter = await pool.query<{ count: number }>('SELECT count(*)::int AS count FROM assets')
+      assert.equal(assetsAfter.rows[0].count, assetsBefore.rows[0].count)
+
+      // Cross-scope session and revision tuples are rejected by the composite FKs.
+      const crossScopeCases: Array<{ label: string; values: SqlParam[] }> = [
+        {
+          label: 'session from another shop',
+          values: replace(2, sessionB),
+        },
+        {
+          label: 'session from another variant',
+          values: replace(2, sessionOther),
+        },
+        {
+          label: 'session with another revision',
+          values: replace(3, pubAOther.revisionId),
+        },
+        {
+          label: 'unknown session id',
+          values: replace(2, '00000000-0000-0000-0000-000000000000'),
+        },
+      ]
+      for (const testCase of crossScopeCases) {
+        await expectPgError(pool, insertSubmission, testCase.values, {
+          code: '23503',
+          constraint: 'shopper_submissions_session_fk',
+        })
+      }
+
+      const checkCases: Array<{
+        label: string
+        index: number
+        value: SqlParam
+        constraint: string
+        extra?: Array<{ index: number; value: SqlParam }>
+      }> = [
+        { label: 'empty name', index: 5, value: '', constraint: 'shopper_submissions_name_length' },
+        { label: 'blank name', index: 5, value: '   ', constraint: 'shopper_submissions_name_not_blank' },
+        {
+          label: 'overlong name',
+          index: 5,
+          value: 'x'.repeat(129),
+          constraint: 'shopper_submissions_name_length',
+        },
+        {
+          label: 'empty target layer',
+          index: 4,
+          value: '',
+          constraint: 'shopper_submissions_target_layer_nonempty',
+        },
+        {
+          label: 'blank finish id',
+          index: 6,
+          value: '   ',
+          constraint: 'shopper_submissions_finish_id_not_blank',
+          extra: [
+            { index: 7, value: JSON.stringify({ id: '   ', name: 'Satin silver' }) },
+            { index: 8, value: JSON.stringify({ finishId: '   ', preset: {} }) },
+          ],
+        },
+        {
+          label: 'uppercase content hash',
+          index: 9,
+          value: 'A'.repeat(64),
+          constraint: 'shopper_submissions_content_hash_format',
+        },
+        {
+          label: 'short content hash',
+          index: 9,
+          value: 'abc',
+          constraint: 'shopper_submissions_content_hash_format',
+        },
+        {
+          label: 'finish array',
+          index: 7,
+          value: JSON.stringify([]),
+          constraint: 'shopper_submissions_finish_object',
+        },
+        {
+          label: 'finish null',
+          index: 7,
+          value: 'null',
+          constraint: 'shopper_submissions_finish_object',
+        },
+        {
+          label: 'finish missing id',
+          index: 7,
+          value: JSON.stringify({ name: 'Satin silver' }),
+          constraint: 'shopper_submissions_finish_object',
+        },
+        {
+          label: 'finish id null',
+          index: 7,
+          value: JSON.stringify({ id: null, name: 'Satin silver' }),
+          constraint: 'shopper_submissions_finish_object',
+        },
+        {
+          label: 'finish id number',
+          index: 7,
+          value: JSON.stringify({ id: 7, name: 'Satin silver' }),
+          constraint: 'shopper_submissions_finish_object',
+        },
+        {
+          label: 'finish id boolean',
+          index: 7,
+          value: JSON.stringify({ id: true, name: 'Satin silver' }),
+          constraint: 'shopper_submissions_finish_object',
+        },
+        {
+          label: 'finish id mismatch',
+          index: 7,
+          value: JSON.stringify({ id: 'black', name: 'Black oxide' }),
+          constraint: 'shopper_submissions_finish_object',
+        },
+        {
+          label: 'content array',
+          index: 8,
+          value: JSON.stringify([]),
+          constraint: 'shopper_submissions_content_object',
+        },
+        {
+          label: 'content null',
+          index: 8,
+          value: 'null',
+          constraint: 'shopper_submissions_content_object',
+        },
+        {
+          label: 'content missing finishId',
+          index: 8,
+          value: JSON.stringify({ preset: {} }),
+          constraint: 'shopper_submissions_content_object',
+        },
+        {
+          label: 'content finishId null',
+          index: 8,
+          value: JSON.stringify({ finishId: null, preset: {} }),
+          constraint: 'shopper_submissions_content_object',
+        },
+        {
+          label: 'content finishId number',
+          index: 8,
+          value: JSON.stringify({ finishId: 7, preset: {} }),
+          constraint: 'shopper_submissions_content_object',
+        },
+        {
+          label: 'content finish mismatch',
+          index: 8,
+          value: JSON.stringify({ finishId: 'black' }),
+          constraint: 'shopper_submissions_content_object',
+        },
+        {
+          label: 'preview array',
+          index: 10,
+          value: JSON.stringify([]),
+          constraint: 'shopper_submissions_preview_object',
+        },
+        {
+          label: 'preview null',
+          index: 10,
+          value: 'null',
+          constraint: 'shopper_submissions_preview_object',
+        },
+        {
+          label: 'fit array',
+          index: 11,
+          value: JSON.stringify([]),
+          constraint: 'shopper_submissions_fit_object',
+        },
+        {
+          label: 'fit null',
+          index: 11,
+          value: 'null',
+          constraint: 'shopper_submissions_fit_object',
+        },
+        {
+          label: 'fit valid false',
+          index: 11,
+          value: JSON.stringify({ valid: false }),
+          constraint: 'shopper_submissions_fit_valid',
+        },
+        {
+          label: 'fit valid null',
+          index: 11,
+          value: JSON.stringify({ valid: null }),
+          constraint: 'shopper_submissions_fit_valid',
+        },
+        {
+          label: 'fit valid string true',
+          index: 11,
+          value: JSON.stringify({ valid: 'true' }),
+          constraint: 'shopper_submissions_fit_valid',
+        },
+        {
+          label: 'fit valid number',
+          index: 11,
+          value: JSON.stringify({ valid: 1 }),
+          constraint: 'shopper_submissions_fit_valid',
+        },
+        {
+          label: 'fit missing valid',
+          index: 11,
+          value: JSON.stringify({ blockers: [] }),
+          constraint: 'shopper_submissions_fit_valid',
+        },
+      ]
+      for (const testCase of checkCases) {
+        const values = replace(testCase.index, testCase.value)
+        for (const patch of testCase.extra ?? []) values[patch.index] = patch.value
+        await expectPgError(pool, insertSubmission, values, {
+          code: '23514',
+          constraint: testCase.constraint,
+        })
+      }
+
+      for (const targetLayerId of ['   ', 'x'.repeat(300)]) {
+        const insertedTarget = await pool.query<{ id: string }>(insertSubmission, replace(4, targetLayerId))
+        assert.match(insertedTarget.rows[0].id, uuidPattern)
+        const stored = await pool.query<{ target_layer_id: string }>(
+          'SELECT target_layer_id FROM shopper_submissions WHERE id = $1',
+          [insertedTarget.rows[0].id],
+        )
+        assert.deepEqual(stored.rows, [{ target_layer_id: targetLayerId }])
+      }
+
+      const before = await pool.query(
+        `SELECT id, shop_id, variant_id, session_id, revision_id, target_layer_id, name, finish_id,
+                finish, content, content_sha256, preview, fit, created_at
+           FROM shopper_submissions
+          WHERE id = $1`,
+        [submissionId],
+      )
+      assert.equal(before.rows.length, 1)
+      await expectPgError(
+        pool,
+        "UPDATE shopper_submissions SET name = 'CHANGED' WHERE id = $1",
+        [submissionId],
+        { code: '23001', message: /append-only/ },
+      )
+      await expectPgError(pool, 'DELETE FROM shopper_submissions WHERE id = $1', [submissionId], {
+        code: '23001',
+        message: /append-only/,
+      })
+      const after = await pool.query(
+        `SELECT id, shop_id, variant_id, session_id, revision_id, target_layer_id, name, finish_id,
+                finish, content, content_sha256, preview, fit, created_at
+           FROM shopper_submissions
+          WHERE id = $1`,
+        [submissionId],
+      )
+      assert.deepEqual(after.rows, before.rows)
     } finally {
       await database.cleanup()
     }

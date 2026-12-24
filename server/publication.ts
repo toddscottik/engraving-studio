@@ -5,6 +5,7 @@ import { fontNames, type FontName, type Fonts } from '../src/geometry/geometry.t
 import { draftLayers } from '../src/merchant/draft.ts'
 import { publicationEligibility, type MerchantVariant } from '../src/merchant/variant.ts'
 import { MerchantVariantError, parseMerchantVariant } from '../src/project/variant.ts'
+import { shopperOfferedFonts } from '../src/shopper/rules.ts'
 import {
   bundledFontAssetPrefix,
   loadBundledFontBundle,
@@ -113,18 +114,26 @@ export function variantContentDigest(variant: MerchantVariant): string {
   return contentDigest(variantContent(variant))
 }
 
-// Deterministic selection of bundled fonts required to reproduce and edit a
-// variant: every bundled family used by a text layer and every bundled family
-// offered by caption rules. Both latin and cyrillic subsets are included for
-// each selected family. Custom-font captions have their own embedded outlines
-// and do not add a bundled family unless caption rules offer one.
-export function requiredBundledFontFamilies(variant: MerchantVariant): FontName[] {
+// Every bundled family currently used by a text layer in fixed art or starting
+// layers. Custom-font captions use their embedded outlines.
+export function usedBundledFontFamilies(variant: MerchantVariant): FontName[] {
   const selected = new Set<FontName>()
   for (const layer of draftLayers(variant.preset)) {
     if (layer.type === 'text' && typeof layer.font === 'string') selected.add(layer.font)
   }
+  return fontNames.filter((name) => selected.has(name))
+}
+
+// Deterministic selection of bundled fonts required to reproduce and edit a
+// variant: every bundled family used by a text layer plus every family offered
+// by the shared shopper offered-font resolver for each starting text caption.
+// An empty/omitted caption.fonts offers every bundled family. Both latin and
+// cyrillic subsets are included for each selected family.
+export function requiredBundledFontFamilies(variant: MerchantVariant): FontName[] {
+  const selected = new Set<FontName>(usedBundledFontFamilies(variant))
   for (const entry of variant.preset.startingLayers) {
-    for (const family of entry.caption?.fonts ?? []) selected.add(family)
+    if (entry.layer.type !== 'text') continue
+    for (const family of shopperOfferedFonts(entry)) selected.add(family)
   }
   return fontNames.filter((name) => selected.has(name))
 }

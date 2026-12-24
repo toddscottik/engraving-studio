@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { TextDecoder } from 'node:util'
 import type { Pool } from 'pg'
 import type { Fonts } from '../src/geometry/geometry.ts'
 import { authenticateMerchant, type MerchantAuth, type MerchantPrincipal } from './auth.ts'
@@ -15,6 +16,12 @@ import {
 } from './publication.ts'
 import { publishVariantRevision, readPublishedRevision } from './revisions.ts'
 import { openShopperSession, readShopperSession, ShopperSessionError } from './sessions.ts'
+import {
+  createShopperSubmission,
+  parseShopperSubmissionRequest,
+  readShopperSubmission,
+  ShopperSubmissionError,
+} from './submissions.ts'
 
 export type Logger = {
   info(message: string): void
@@ -48,7 +55,7 @@ function sendJson(
   response.end(payload)
 }
 
-function readRequestBody(request: IncomingMessage, limit: number): Promise<string> {
+function readRequestBody(request: IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const declared = request.headers['content-length']
     if (typeof declared === 'string') {
@@ -87,7 +94,7 @@ function readRequestBody(request: IncomingMessage, limit: number): Promise<strin
       if (settled) return
       settled = true
       cleanup()
-      resolve(Buffer.concat(chunks).toString('utf8'))
+      resolve(Buffer.concat(chunks))
     }
     const onError = (error: Error) => fail(error)
 
@@ -176,12 +183,28 @@ function requireMerchant(
   return principal
 }
 
-async function readJsonRequest(request: IncomingMessage): Promise<unknown> {
+function isJsonContentType(request: IncomingMessage): boolean {
   const contentType = request.headers['content-type']
-  if (typeof contentType !== 'string' || !/^application\/json(?:\s*;|$)/i.test(contentType.trim())) {
+  return typeof contentType === 'string' && /^application\/json(?:\s*;|$)/i.test(contentType.trim())
+}
+
+function decodeStrictUtf8(bytes: Buffer): string | undefined {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
+async function readJsonRequest(request: IncomingMessage): Promise<unknown> {
+  if (!isJsonContentType(request)) {
     throw new PublicationRequestError(415, { error: 'unsupported_media_type' })
   }
-  const text = await readRequestBody(request, maxRequestBodyBytes)
+  const bytes = await readRequestBody(request, maxRequestBodyBytes)
+  const text = decodeStrictUtf8(bytes)
+  if (text === undefined) {
+    throw new PublicationRequestError(400, { error: 'invalid_json' })
+  }
   try {
     return JSON.parse(text)
   } catch {
@@ -282,15 +305,18 @@ async function handleRevisionRequest(
 }
 
 async function readShopperSessionCreateRequest(request: IncomingMessage): Promise<void> {
-  const text = await readRequestBody(request, maxRequestBodyBytes)
-  if (!text.trim()) return
-  const contentType = request.headers['content-type']
-  if (typeof contentType !== 'string' || !/^application\/json(?:\s*;|$)/i.test(contentType.trim())) {
+  const bytes = await readRequestBody(request, maxRequestBodyBytes)
+  const decoded = decodeStrictUtf8(bytes)
+  if (decoded !== undefined && !decoded.trim()) return
+  if (!isJsonContentType(request)) {
     throw new PublicationRequestError(415, { error: 'unsupported_media_type' })
+  }
+  if (decoded === undefined) {
+    throw new PublicationRequestError(400, { error: 'invalid_json' })
   }
   let body: unknown
   try {
-    body = JSON.parse(text)
+    body = JSON.parse(decoded)
   } catch {
     throw new PublicationRequestError(400, { error: 'invalid_json' })
   }
@@ -362,6 +388,77 @@ async function handleShopperSessionRequest(
     return
   }
   sendJson(response, 200, snapshot)
+}
+
+async function handleShopperSubmissionCreateRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  shopId: string,
+  variantId: string,
+  sessionId: string,
+  dependencies: ServiceDependencies,
+): Promise<void> {
+  if ((request.method ?? 'GET') !== 'POST') {
+    sendJson(response, 405, { error: 'method_not_allowed' }, { allow: 'POST' })
+    return
+  }
+
+  if (!uuidPattern.test(sessionId)) {
+    sendJson(response, 400, { error: 'bad_request' })
+    return
+  }
+
+  const body = await readJsonRequest(request)
+  const parsed = parseShopperSubmissionRequest(body)
+  if (parsed.sessionId.toLowerCase() !== sessionId.toLowerCase()) {
+    throw new ShopperSubmissionError(409, { error: 'session_mismatch' })
+  }
+  if (!dependencies.pool) {
+    sendJson(response, 503, { error: 'service_unavailable' })
+    return
+  }
+  const submission = await createShopperSubmission(dependencies.pool, {
+    shopId,
+    variantId,
+    sessionId,
+    request: parsed,
+  })
+  sendJson(response, 201, submission)
+}
+
+async function handleShopperSubmissionRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  shopId: string,
+  variantId: string,
+  sessionId: string,
+  submissionId: string,
+  dependencies: ServiceDependencies,
+): Promise<void> {
+  if ((request.method ?? 'GET') !== 'GET') {
+    sendJson(response, 405, { error: 'method_not_allowed' }, { allow: 'GET' })
+    return
+  }
+
+  if (!uuidPattern.test(sessionId) || !uuidPattern.test(submissionId)) {
+    sendJson(response, 400, { error: 'bad_request' })
+    return
+  }
+  if (!dependencies.pool) {
+    sendJson(response, 503, { error: 'service_unavailable' })
+    return
+  }
+  const submission = await readShopperSubmission(dependencies.pool, {
+    shopId,
+    variantId,
+    sessionId,
+    submissionId,
+  })
+  if (!submission) {
+    sendJson(response, 404, { error: 'submission_not_found' })
+    return
+  }
+  sendJson(response, 200, submission)
 }
 
 async function handleRequest(
@@ -445,6 +542,43 @@ async function handleRequest(
     return
   }
 
+  const shopperSubmissionCreateMatch =
+    /^\/shops\/([^/]*)\/variants\/([^/]*)\/shopper-sessions\/([^/]*)\/submissions$/.exec(pathname)
+  if (shopperSubmissionCreateMatch) {
+    const shopId = decodeIdentifierSegment(shopperSubmissionCreateMatch[1])
+    const variantId = decodeIdentifierSegment(shopperSubmissionCreateMatch[2])
+    const sessionId = decodePathSegment(shopperSubmissionCreateMatch[3])
+    if (!shopId || !variantId || !sessionId) {
+      sendJson(response, 400, { error: 'bad_request' })
+      return
+    }
+    await handleShopperSubmissionCreateRequest(request, response, shopId, variantId, sessionId, dependencies)
+    return
+  }
+
+  const shopperSubmissionMatch =
+    /^\/shops\/([^/]*)\/variants\/([^/]*)\/shopper-sessions\/([^/]*)\/submissions\/([^/]*)$/.exec(pathname)
+  if (shopperSubmissionMatch) {
+    const shopId = decodeIdentifierSegment(shopperSubmissionMatch[1])
+    const variantId = decodeIdentifierSegment(shopperSubmissionMatch[2])
+    const sessionId = decodePathSegment(shopperSubmissionMatch[3])
+    const submissionId = decodePathSegment(shopperSubmissionMatch[4])
+    if (!shopId || !variantId || !sessionId || !submissionId) {
+      sendJson(response, 400, { error: 'bad_request' })
+      return
+    }
+    await handleShopperSubmissionRequest(
+      request,
+      response,
+      shopId,
+      variantId,
+      sessionId,
+      submissionId,
+      dependencies,
+    )
+    return
+  }
+
   const shopperSessionMatch = /^\/shops\/([^/]*)\/variants\/([^/]*)\/shopper-sessions\/([^/]*)$/.exec(
     pathname,
   )
@@ -469,7 +603,11 @@ export function createService(dependencies: ServiceDependencies): Server {
   const logger = dependencies.logger ?? console
   return createServer((request, response) => {
     void handleRequest(request, response, dependencies, logger).catch((error: unknown) => {
-      if (error instanceof PublicationRequestError || error instanceof ShopperSessionError) {
+      if (
+        error instanceof PublicationRequestError ||
+        error instanceof ShopperSessionError ||
+        error instanceof ShopperSubmissionError
+      ) {
         if (!response.headersSent) sendJson(response, error.statusCode, error.responseBody)
         else response.destroy()
         return

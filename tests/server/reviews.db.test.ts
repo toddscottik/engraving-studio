@@ -1221,12 +1221,15 @@ test(
       const migrations = await runMigrations(pool)
       assert.deepEqual(
         migrations.map((result) => [result.version, result.applied]),
-        [['001', false]],
+        [
+          ['001', false],
+          ['002', false],
+        ],
       )
       const ledger = await pool.query<{ count: number }>(
         'SELECT count(*)::int AS count FROM schema_migrations',
       )
-      assert.equal(ledger.rows[0].count, 1)
+      assert.equal(ledger.rows[0].count, 2)
       assert.deepEqual(errors, [])
     })
   },

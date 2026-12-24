@@ -148,6 +148,7 @@ export async function withTestDatabase<T>(
 }
 
 const testTables = [
+  'shopper_submissions',
   'shopper_sessions',
   'published_variants',
   'revision_assets',
