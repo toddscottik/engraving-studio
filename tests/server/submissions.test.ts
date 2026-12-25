@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import paper from 'paper'
 import { PinnedRevisionFontError, resolvePinnedRevisionFonts } from '../../server/pinnedFonts.ts'
@@ -17,6 +18,7 @@ import { draftLayers } from '../../src/merchant/draft.ts'
 import { validateShopperSubmission } from '../../src/shopper/fit.ts'
 import { evaluateShopperEditDetailed, type ShopperEditRejectionReason } from '../../src/shopper/rules.ts'
 import { createShopperSession } from '../../src/shopper/session.ts'
+import { createOpenTypeFontFixture } from './font-fixtures.ts'
 import { contentDigest, sha256Hex } from './helpers.ts'
 import {
   browserValidateRequest,
@@ -36,15 +38,7 @@ import {
   submissionVariant,
 } from './submission-fixtures.ts'
 
-const rawSfntFont = readFileSync(
-  new URL(
-    '../../node_modules/playwright-core/lib/vite/dashboard/assets/codicon-DCmgc-ay.ttf',
-    import.meta.url,
-  ),
-)
-const woff2Font = readFileSync(
-  new URL('../../node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2', import.meta.url),
-)
+const require = createRequire(import.meta.url)
 
 function expectSubmissionError(run: () => unknown, statusCode: number, code: string): ShopperSubmissionError {
   try {
@@ -1259,9 +1253,12 @@ test('pinned font resolution uses only pinned revision bytes and fails closed fo
     },
     ...(
       [
-        { label: 'raw sfnt TrueType container', bytes: rawSfntFont },
-        { label: 'OTTO OpenType container', bytes: Buffer.concat([Buffer.from('OTTO'), Buffer.alloc(32)]) },
-        { label: 'WOFF2 container', bytes: woff2Font },
+        { label: 'raw sfnt TrueType signature', bytes: Buffer.from([0, 1, 0, 0]) },
+        { label: 'OTTO OpenType container', bytes: createOpenTypeFontFixture() },
+        {
+          label: 'WOFF2 container',
+          bytes: readFileSync(require.resolve('@fontsource/inter/files/inter-latin-600-normal.woff2')),
+        },
       ] as const
     ).map((wrongContainer) => ({
       label: wrongContainer.label,

@@ -1,9 +1,32 @@
 import { readFileSync } from 'node:fs'
+import { Font, Glyph, Path } from 'opentype.js'
 import { fontNames, type FontName } from '../../src/geometry/geometry.ts'
 import { draftLayers } from '../../src/merchant/draft.ts'
 import type { MerchantVariant } from '../../src/merchant/variant.ts'
 import { shopperOfferedFonts } from '../../src/shopper/rules.ts'
 import { testAsset, type TestAsset } from './review-fixtures.ts'
+
+// Use a parseable font so the rejection exercises the WOFF container check.
+export function createOpenTypeFontFixture(): Buffer {
+  const path = new Path()
+  path.moveTo(0, 0)
+  path.lineTo(250, 700)
+  path.lineTo(500, 0)
+  path.close()
+  const font = new Font({
+    familyName: 'Submission Test',
+    styleName: 'Regular',
+    unitsPerEm: 1000,
+    ascender: 800,
+    descender: -200,
+    createdTimestamp: 0,
+    glyphs: [
+      new Glyph({ name: '.notdef', advanceWidth: 600, path: new Path() }),
+      new Glyph({ name: 'A', unicode: 65, advanceWidth: 600, path }),
+    ],
+  })
+  return Buffer.from(font.toArrayBuffer())
+}
 
 export const expectedBundledFontPrefix = 'fonts/bundled/'
 export const expectedBundledFontSubsets = ['latin', 'cyrillic'] as const

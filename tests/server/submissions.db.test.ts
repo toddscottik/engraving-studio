@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { Pool, PoolClient } from 'pg'
 import { closeDatabase } from '../../server/db.ts'
@@ -14,6 +13,7 @@ import {
 } from '../../server/submissions.ts'
 import { fontNames } from '../../src/geometry/geometry.ts'
 import {
+  createOpenTypeFontFixture,
   expectedBundledFontAssets,
   expectedChangedInterFontAsset,
   expectedEffectiveAssets,
@@ -82,12 +82,6 @@ import {
 
 const skip = integrationSkipReason()
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const rawSfntFont = readFileSync(
-  new URL(
-    '../../node_modules/playwright-core/lib/vite/dashboard/assets/codicon-DCmgc-ay.ttf',
-    import.meta.url,
-  ),
-)
 
 type TableCounts = {
   shops: number
@@ -1068,9 +1062,10 @@ test(
       assert.deepEqual(await databaseState(pool), stateBeforeMissing)
 
       const wrongContainerId = 'wrong-container-font'
+      const openTypeFont = createOpenTypeFontFixture()
       const wrongContainerAssets = effective.map((asset) =>
         asset.name === 'fonts/bundled/inter/latin.woff'
-          ? testAsset(asset.name, 'font/woff', rawSfntFont)
+          ? testAsset(asset.name, 'font/woff', openTypeFont)
           : asset,
       )
       await seedDirectPublication(pool, {
