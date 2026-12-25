@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { TextDecoder } from 'node:util'
 import type { Pool } from 'pg'
+import { orderArtworkSvg, orderPlacementPdf } from '../src/export/order.ts'
 import type { Fonts } from '../src/geometry/geometry.ts'
 import { authenticateMerchant, type MerchantAuth, type MerchantPrincipal } from './auth.ts'
 import type { BundledFontBundle } from './fonts.ts'
@@ -28,13 +29,15 @@ import {
   readShopperSubmission,
   ShopperSubmissionError,
 } from './submissions.ts'
-import { readWorkshopOrder } from './workshop.ts'
+import { readWorkshopLineExport, readWorkshopOrder } from './workshop.ts'
 
 export type Logger = {
   info(message: string): void
   error(message: string): void
 }
 
+export const maxExportBytes = 32 * 1024 * 1024
+const exportFilenameComponentLimit = 80
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type ServiceDependencies = {
@@ -495,6 +498,78 @@ async function handleOrderWorkshopRequest(
   sendJson(response, 200, workshop)
 }
 
+function safeExportFilename(orderId: string, orderLineId: string, format: 'svg' | 'pdf'): string {
+  const clean = (value: string) => {
+    const sanitized = value.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '')
+    return (sanitized || 'export').slice(0, exportFilenameComponentLimit)
+  }
+  const suffix = format === 'svg' ? 'artwork.svg' : 'placement.pdf'
+  return `${clean(orderId)}-${clean(orderLineId)}-${suffix}`
+}
+
+async function handleOrderLineExportRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  shopId: string,
+  orderId: string,
+  orderLineId: string,
+  format: 'svg' | 'pdf',
+  dependencies: ServiceDependencies,
+  logger: Logger,
+): Promise<void> {
+  if ((request.method ?? 'GET') !== 'GET') {
+    sendJson(response, 405, { error: 'method_not_allowed' }, { allow: 'GET' })
+    return
+  }
+
+  const principal = requireMerchant(request, response, dependencies, shopId)
+  if (!principal) return
+
+  if (!dependencies.pool) {
+    sendJson(response, 503, { error: 'service_unavailable' })
+    return
+  }
+  const result = await readWorkshopLineExport(dependencies.pool, { shopId, orderId, orderLineId })
+  if (result.status === 'order_not_found') {
+    sendJson(response, 404, { error: 'order_not_found' })
+    return
+  }
+  if (result.status === 'line_not_found') {
+    sendJson(response, 404, { error: 'line_not_found' })
+    return
+  }
+  const { line, verified } = result
+  if (!verified || !line.reproducible || line.productionOutputAllowed !== true) {
+    sendJson(response, 409, { error: 'reproduction_failed', issues: line.reproductionIssues })
+    return
+  }
+
+  let bytes: Buffer
+  try {
+    if (format === 'svg') {
+      bytes = Buffer.from(orderArtworkSvg(verified.measured, verified.surface), 'utf8')
+    } else {
+      bytes = Buffer.from(await orderPlacementPdf(verified.measured, verified.surface))
+    }
+  } catch (error) {
+    logger.error(`Export generation failed: ${errorLogSummary(error)}`)
+    sendJson(response, 409, { error: 'export_failed' })
+    return
+  }
+  if (bytes.length > maxExportBytes) {
+    sendJson(response, 413, { error: 'export_too_large' })
+    return
+  }
+  response.writeHead(200, {
+    'content-type': format === 'svg' ? 'image/svg+xml; charset=utf-8' : 'application/pdf',
+    'content-length': bytes.length,
+    'content-disposition': `attachment; filename="${safeExportFilename(orderId, orderLineId, format)}"`,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  })
+  response.end(bytes)
+}
+
 async function handleOrderConfirmationRequest(
   request: IncomingMessage,
   response: ServerResponse,
@@ -654,6 +729,52 @@ async function handleRequest(
       sessionId,
       submissionId,
       dependencies,
+    )
+    return
+  }
+
+  const orderLineSvgMatch = /^\/shops\/([^/]*)\/orders\/([^/]*)\/lines\/([^/]*)\/artwork\.svg$/.exec(pathname)
+  if (orderLineSvgMatch) {
+    const shopId = decodeIdentifierSegment(orderLineSvgMatch[1])
+    const orderId = decodeIdentifierSegment(orderLineSvgMatch[2])
+    const orderLineId = decodeIdentifierSegment(orderLineSvgMatch[3])
+    if (!shopId || !orderId || !orderLineId) {
+      sendJson(response, 400, { error: 'bad_request' })
+      return
+    }
+    await handleOrderLineExportRequest(
+      request,
+      response,
+      shopId,
+      orderId,
+      orderLineId,
+      'svg',
+      dependencies,
+      logger,
+    )
+    return
+  }
+
+  const orderLinePdfMatch = /^\/shops\/([^/]*)\/orders\/([^/]*)\/lines\/([^/]*)\/placement\.pdf$/.exec(
+    pathname,
+  )
+  if (orderLinePdfMatch) {
+    const shopId = decodeIdentifierSegment(orderLinePdfMatch[1])
+    const orderId = decodeIdentifierSegment(orderLinePdfMatch[2])
+    const orderLineId = decodeIdentifierSegment(orderLinePdfMatch[3])
+    if (!shopId || !orderId || !orderLineId) {
+      sendJson(response, 400, { error: 'bad_request' })
+      return
+    }
+    await handleOrderLineExportRequest(
+      request,
+      response,
+      shopId,
+      orderId,
+      orderLineId,
+      'pdf',
+      dependencies,
+      logger,
     )
     return
   }

@@ -1,33 +1,41 @@
 # PHP storefront embedding example
 
-A small, self-contained PHP 8.x storefront for issues #6 (M3.1), #7 (M3.2) and #8 (M4.1). It
-serves the built `embed.html` shopper UI, proxies only the configured shop/variant
-scope of the allowed anonymous shopper-session and submission routes to the
-configured engraving service, verifies a submitted ID against its configured shop
-and variant, attaches the verified snapshot to independent PHP-session cart lines,
-and (issue #7) offers a minimal demo **Confirm order (demo)** flow that posts the
-scoped cart lines to `POST /order.php` using a server-only `MERCHANT_TOKEN`. Issue
-#8 adds a read-only `GET /workshop.php?orderId=<uuid>` workshop page that calls the
-service's merchant-authenticated workshop route server-side, strictly validates the
-response and renders the approved order with a ready/hold production gate, separate
-item and machine fit and reproduction issues. It has no Composer dependencies and no
-built-in credentials.
+A small, self-contained PHP 8.x storefront for issues #6 (M3.1), #7 (M3.2), #8
+(M4.1) and #9 (M4.2). It serves the built `embed.html` shopper UI, proxies only the
+configured shop/variant scope of the allowed anonymous shopper-session and
+submission routes to the configured engraving service, verifies a submitted ID
+against its configured shop and variant, attaches the verified snapshot to
+independent PHP-session cart lines, and (issue #7) offers a minimal demo **Confirm
+order (demo)** flow that posts the scoped cart lines to `POST /order.php` using a
+server-only `MERCHANT_TOKEN`. Issue #8 adds a read-only
+`GET /workshop.php?orderId=<uuid>` workshop page that calls the service's
+merchant-authenticated workshop route server-side, strictly validates the response
+and renders the approved order with a ready/hold production gate, separate item and
+machine fit and reproduction issues. Issue #9 (M4.2) adds server-authorized,
+read-only production downloads on the same workshop route
+(`GET /workshop.php?orderId=<uuid>&lineId=<id>&export=svg|pdf`) and shows download
+links only for reproducible lines. It has no Composer dependencies and no built-in
+credentials.
 
 This is a local integration example, not production authentication, pricing, tax,
 payment, fulfillment or checkout. Those remain with a real store. The issue #7
 order endpoint binds each cart line once to its immutable shopper submission
 through the service's merchant-authenticated order confirmation route; it does not
-process payment or fulfill orders. The issue #8 workshop page is a demo-only
-read-only operator view: production needs real operator authentication and
-authorization, and the page never edits/deletes/confirms orders or generates
-production output files (M4.2 remains pending). The service's anonymous shopper
-routes are scoped only by URL shop, variant, session and submission IDs; those IDs
-act like bearer capabilities. A production deployment should restrict/rate-limit and
-must not expose a broad multi-shop proxy. This example limits its proxy to the one
-configured shop/variant, but that is not a replacement for service-side merchant
-authentication. `MERCHANT_TOKEN`, when configured, is used only server-side by
-`POST /order.php` and `GET /workshop.php` and is never rendered, logged, stored in
-the PHP session or forwarded by the anonymous proxy.
+process payment or fulfill orders. The issue #8/#9 workshop page and production
+downloads are a demo-only read-only operator surface: production needs real
+operator authentication and authorization, and the page never edits/deletes/confirms
+orders or mutates cart/session state. M4.2 output is generated only by the service
+from the archived revision A for a verified reproducible line (machine fit remains
+advisory), never from browser claims or the current pointer; physical printing and
+workshop software/fixture verification remain separate pending checks. The
+service's anonymous shopper routes are scoped only by URL shop, variant, session
+and submission IDs; those IDs act like bearer capabilities. A production deployment
+should restrict/rate-limit and must not expose a broad multi-shop proxy. This example
+limits its proxy to the one configured shop/variant, but that is not a replacement
+for service-side merchant authentication. `MERCHANT_TOKEN`, when configured, is used
+only server-side by `POST /order.php`, `GET /workshop.php` and its production
+downloads, and is never rendered, logged, stored in the PHP session or forwarded by
+the anonymous proxy.
 
 ## Requirements
 
@@ -58,7 +66,7 @@ Read from the PHP process environment. There is no `.env` loader.
 | `VARIANT_ID` | `ring-56t` | Storefront's configured variant scope. Also scopes the proxy and cart state. |
 | `PRODUCT_NAME` | `PASS QUEST 56T chainring` | Heading shown on the product page. |
 | `EMBED_DIST_DIR` | `<repo>/dist` | Built Vite output with `embed.html` and `assets/`. |
-| `MERCHANT_TOKEN` | none | Optional server-only merchant bearer token for the issue #7 demo `POST /order.php` order confirmation and issue #8 read-only `GET /workshop.php`. Trimmed; blank or control-character values count as unconfigured. Missing token returns `503 {"ok":false,"error":"merchant_not_configured"}` on `/order.php` and a `503` safe error page on `/workshop.php`. Never rendered in HTML/JS, logged, stored in the PHP session or forwarded by the anonymous proxy; only the order and workshop handlers send it as `Authorization: Bearer <token>` to their service endpoints. |
+| `MERCHANT_TOKEN` | none | Optional server-only merchant bearer token for the issue #7 demo `POST /order.php` order confirmation, issue #8 read-only `GET /workshop.php` and issue #9 production export downloads. Trimmed; blank or control-character values count as unconfigured. Missing token returns `503 {"ok":false,"error":"merchant_not_configured"}` on `/order.php` and a `503` safe error page on `/workshop.php` (including export downloads). Never rendered in HTML/JS, logged, stored in the PHP session or forwarded by the anonymous proxy; only the order and workshop handlers send it as `Authorization: Bearer <token>` to their service endpoints. |
 
 Example for the order demo (PowerShell `$env:MERCHANT_TOKEN = 'YOUR_TOKEN'` for the
 PHP server process only): `MERCHANT_TOKEN='YOUR_TOKEN' php -S 127.0.0.1:8080 -t
@@ -107,9 +115,10 @@ MERCHANT_TOKEN='YOUR_TOKEN' SERVICE_URL='http://127.0.0.1:3001' \
   node --experimental-strip-types examples/php-store/seed.ts
 
 # In a third terminal: serve the storefront example. Export MERCHANT_TOKEN to the
-# PHP process to enable the issue #7 demo order confirmation endpoint and the issue
-# #8 read-only workshop page; omit it to see the unconfigured hint, 503
-# merchant_not_configured on /order.php and a 503 error page on /workshop.php.
+# PHP process to enable the issue #7 demo order confirmation endpoint, the issue
+# #8 read-only workshop page and issue #9 production downloads; omit it to see the
+# unconfigured hint, 503 merchant_not_configured on /order.php and a 503 error
+# page on /workshop.php (page and export downloads).
 MERCHANT_TOKEN='YOUR_TOKEN' php -S 127.0.0.1:8080 -t examples/php-store/public examples/php-store/public/router.php
 ```
 
@@ -133,7 +142,8 @@ service cross-origin and the service has no CORS support. Order confirmation cal
 | `GET /api/engraving/shops/:shopId/variants/:variantId/shopper-sessions/:sessionId/submissions/:submissionId` | Same-origin proxy; submission read. |
 | `POST /cart.php` | Cart attach/update; verifies the submission server-side before changing the scoped PHP-session cart. |
 | `POST /order.php` | Demo order confirmation; strict `{}` JSON body, server-only `MERCHANT_TOKEN`, binds all scoped cart lines to their submissions for the shop-scoped PHP-session order id and stores the returned confirmation summary. |
-| `GET /workshop.php?orderId=<uuid>` | Read-only demo workshop order view; server-only `MERCHANT_TOKEN`, calls `GET /shops/{SHOP_ID}/orders/{orderId}/workshop`, strictly validates the response and renders the approved order, production gate, item/machine fit and reproduction issues. No PHP session/cart mutation and no production output generation. |
+| `GET /workshop.php?orderId=<uuid>` | Read-only demo workshop order view; server-only `MERCHANT_TOKEN`, calls `GET /shops/{SHOP_ID}/orders/{orderId}/workshop`, strictly validates the response and renders the approved order, production gate, item/machine fit and reproduction issues, plus SVG/PDF download links only for reproducible lines. No PHP session/cart mutation. |
+| `GET /workshop.php?orderId=<uuid>&lineId=<id>&export=svg\|pdf` | Read-only production download; server-only `MERCHANT_TOKEN`, calls the service export route server-side, strictly validates content type/body and streams exact SVG/PDF bytes with attachment headers, or a safe error page (400/404/409/502/503). No PHP session/cart mutation or HTML wrapping. |
 
 The proxy parses and validates path segments and then requires the decoded
 shop/variant to equal `SHOP_ID`/`VARIANT_ID` on all four routes before any upstream
@@ -375,12 +385,130 @@ state and exposes no edit, delete, confirm, checkout or production-output contro
 - **Demo-only authentication caveat:** this endpoint demonstrates the workshop view
   with a single server-side merchant token and no operator login. Production needs
   proper operator authentication/authorization (and deployment hardening such as
-  HTTPS/CSP/access logging) before exposing it. No M4.2 production file generation
-  (SVG/PDF artwork, placement sheet or machine output) is implemented here; M4.2
-  must reuse the service's shared evaluator/projection and refuse output unless a
-  line is verified reproducible.
+  HTTPS/CSP/access logging) before exposing it. M4.2 production downloads are
+  implemented below and reuse the service's verified reproduction evaluator; output
+  is refused unless the line is verified reproducible.
+
+## Production order downloads (issue #9, M4.2)
+
+`GET /workshop.php?orderId=<uuid>&lineId=<id>&export=svg|pdf` is a read-only
+production download route on the same workshop handler. It never starts a PHP
+session, mutates cart/order state or exposes browser claims.
+
+- **Method and query validation:** only `GET` (`405` with `Allow: GET` and a safe
+  error page otherwise). `orderId` must be a UUID. If `lineId` or `export` is
+  present both are required: `lineId` must satisfy the shared URL-safe identifier
+  contract (1–200 chars `A-Za-z0-9._~-`, not dot-only) and `export` must be exactly
+  `svg` or `pdf`; invalid/missing values return a `400` safe error page before any
+  service call. Extra/unknown query parameters are ignored.
+- **Server-only token and service call:** `MERCHANT_TOKEN` is read server-side and
+  missing/blank/control values return a `503` safe error page. The handler calls
+  `GET {SERVICE_URL}/shops/{SHOP_ID}/orders/{orderId}/lines/{lineId}/artwork.svg`
+  or `.../placement.pdf` with only the server-side `Authorization: Bearer <token>`
+  header (no browser headers/cookies, no redirects) and the 32 MiB
+  `STORE_MAX_EXPORT_RESPONSE_BYTES` cap. The token is never rendered, logged, stored
+  in the PHP session or forwarded by the anonymous proxy.
+- **Strict success validation and headers:** a successful service `200` must have
+  exact expected `Content-Type` (`image/svg+xml; charset=utf-8` or
+  `application/pdf`) and a valid body (SVG non-empty valid UTF-8 starting `<svg`
+  and ending `</svg>` without NUL; PDF non-empty starting `%PDF-` with `%%EOF`
+  near the end). The exact bytes are streamed with that `Content-Type`,
+  `Content-Disposition: attachment; filename="<safe ASCII>"` (sanitized from
+  `orderId`/`lineId`, capped/collapsed to safe filename characters, no quotes/
+  slashes/CRLF), exact `Content-Length`, `Cache-Control: no-store` and
+  `X-Content-Type-Options: nosniff`. Binary PDF/SVG bytes are never wrapped in HTML
+  or altered.
+- **Error mapping (safe error pages, never upstream bodies/tokens):** service `404`
+  with JSON `order_not_found` or `line_not_found` -> `404`; service `409` with JSON
+  `reproduction_failed` or `export_failed` -> `409` explaining production output is
+  blocked with no bytes; `401`/`403`/other statuses (including `413`/`500`),
+  malformed/mismatched success bodies, upstream oversize/network/timeout failures
+  -> `502`. Local `400`/`405`/`503` use the same safe error-page style.
+- **Workshop page links:** on the read-only workshop page, reproducible lines with
+  production output allowed show **Download SVG artwork** and **Download placement
+  PDF (1:1)** links with `data-export-link="svg"`/`data-export-link="pdf"` pointing
+  to the URL-encoded `orderId`/`lineId`/`export` query. Unreproducible/held lines
+  show a held note (`data-export-held="true"`) and no download links. Existing
+  read-only, escaping, inert preview, no-mutation and token-secrecy guarantees are
+  unchanged; export links wrap on phone widths without horizontal overflow.
+- **Server-side archived photo handling (service):** deterministic placement PDFs
+  validate archived raster bytes before embedding. Baseline sequential JPEGs are
+  validated with bounds-safe SOI/SOF0/DQT/DHT/DRI/SOS parsing (canonical Huffman
+  tables, components/sampling/quantization refs, baseline spectral params) and
+  actual entropy-coded Huffman MCU/block decoding through restart markers, byte
+  alignment and EOI; header-only/truncated/corrupt/browser-undecodable baseline
+  JPEGs are rejected as `409 export_failed` with no bytes (mapped by PHP to its
+  `409` safe error page). JPEG modes outside the bounded validator (progressive
+  SOF2, arithmetic/lossless/hierarchical, DAC or partial/multiple scans) are
+  classified as unsupported-but-bounded and safely omit only the raster background
+  (`decodeArchivedPhoto -> null`) rather than passing unproven bytes to pdf-lib.
+  PNG requires signature/IHDR/chunk bounds/CRC, PLTE presence/length for palette
+  images before IDAT, contiguous IDAT chunks, nonempty IDAT+IEND, and bounded pure
+  zlib/DEFLATE validation of the full compressed stream before `embedPng`: RFC1950
+  header/FCHECK/FDICT/CINFO, RFC1951 stored/fixed/dynamic blocks with canonical
+  Huffman decoding and exhaustion guards, exact non-interlaced/Adam7 expected
+  scanline byte count, row filter type 0–4, streaming Adler-32, and no trailing
+  bytes. Incomplete/truncated/invalid/corrupt static PNG streams (including an
+  incomplete 40×20 scanline stream) are rejected as `Archived PNG` errors ->
+  `409 export_failed` with no bytes before pdf-lib's synchronous decoder/allocation;
+  animated PNG chunks (`acTL`/`fcTL`/`fdAT`) are still rejected early before CRC/
+  decode/embedding/allocation. The deterministic PDF path also validates directly
+  supplied `options.photo` bytes via `verifyPlacementPhoto`, so unvalidated bytes
+  never reach `embedPng`/`embedJpg`.
+  JPEG APP1 EXIF Orientation (tag `0x0112`, values 1–8, default 1) and PNG `eXIf`
+  orientation map raw JPEG/PNG raster bytes by PDF affine transform into the
+  archived browser-oriented photo box and registration geometry; raw pixel
+  dimensions must match archived oriented `surface.photo.width`/`height` (swapped
+  for orientations 5–8). `maxPlacementPhotoPixels = 16_777_216` and
+  `maxPlacementPhotoDimension = 8192` are enforced from the header scan before
+  `embedPng`/`embedJpg` pixel allocation. WebP or undecodable data-URL photo
+  patterns still omit only the raster background with the documented border/targets
+  fallback; normal under-budget photos stay deterministic. The `413
+  export_too_large` branch remains pending end-to-end verification.
+- **Demo-only caveat and pending checks:** same single server-side token and demo
+  authentication caveat as the workshop page. Production output is generated from
+  archived revision A only for verified reproducible lines (machine fit remains
+  advisory); deterministic SVG/PDF digital checks do not replace **pending**
+  workshop-software import, actual-size print/100 mm bar measurement and
+  real-variant/fixture registration checks.
 
 ## Verification status
+
+**Issue #9 fix round 3 (review 3 R3-01): verified locally (final checks).** Fix round 3 adds bounded pure static-PNG zlib/DEFLATE validation in `src/export/deflate.ts` called by `inspectPng` before `embedPng`: RFC1950 header/FCHECK/FDICT/CINFO, RFC1951 stored/fixed/dynamic block inflate with canonical Huffman decoding and input/output exhaustion guards, bounded 32 KiB sliding window without retaining full output, exact non-interlaced/Adam7 expected scanline byte count, row filter type 0–4 validation, streaming Adler-32 trailer check, no trailing bytes, PLTE presence/length for palette and chunk-order/contiguous-IDAT checks. Incomplete/truncated/invalid/corrupt static PNG streams (including an incomplete 40×20 stream that previously produced a PDF) now throw `Archived PNG` errors -> safe `409 export_failed` with no bytes/attachment before pdf-lib's synchronous decoder/allocation; normal valid static RGB/RGBA/grayscale/16-bit/palette/Adam7/eXIf/ancillary/multiple-IDAT PNGs including `chainring.png` remain deterministic with unchanged raw bytes/orientation/PDF behavior, and JPEG baseline/omission, APNG early rejection, limits and PHP `409 export_failed` mapping remain unchanged. PHP `/workshop.php` mapping stays `service 409 export_failed -> PHP 409 safe error page` with no bytes. Test Engineer added R3-01 regressions only under `tests/**` (new `tests/order-export-r3.test.ts`, extended PNG fixture builder): Sol-style incomplete 40×20 PNG rejection, invalid DEFLATE/Adler-32/PLTE/IDAT/filter/chunk cases, over-budget header rejection before inflate, APNG early rejection, valid RGB/RGBA/grayscale/palette/16-bit/Adam7/stored/fixed/dynamic/multi-IDAT/eXIf matrix embedding, `chainring.png`/`blank.png` validation, HTTP safe `409 export_failed` with no bytes/attachment and PHP safe `409` mapping. Final counts: PHP 8.3.1/8.0.30 `php -l` 8/8 and runtime 35/35 each; offline `pnpm test` 382 total (285 pass, 97 clean skips: 62 PostgreSQL + 35 PHP, 0 failed); full `pnpm check` with PHP 8.3.1 + explicit PostgreSQL 17.12 `TEST_DATABASE_URL` passed Prettier/ESLint/typecheck/build, 382/382 Node tests and 130/130 Playwright tests. Coordinator re-ran full `pnpm check` and a fresh live PostgreSQL 17.12/service/seed A revision `e806d40b…`/order `50079346…`/PHP A+B smoke: SVG 3731 bytes/PDF 37533 bytes (A3 297×420 mm, fixed 2000 metadata) deterministic; PHP exact service bytes; rotated B `c7ec6ae7…` published while service/PHP exports stayed byte-identical to A and workshop view A unchanged; cross-shop 403/403/404, PHP B safe 404, invalid query 400, POST 405 Allow GET, desktop/phone 390×844 links/no overflow. The round-0/fix-round-1/fix-round-2 verification records below are historical baseline; fix-round-2 counts 377 Node / 130 Playwright and live smoke ids belong to snapshot e90a7c70, fix-round-1 counts 374 Node/129 Playwright belong to b4b724e5, and fix-round-3 final evidence above governs this snapshot; the `413 export_too_large` branch remains pending end-to-end verification and physical checks remain pending.
+
+**Issue #9 fix round 2 (review 2 R2-01..R2-02): verified locally on historical snapshot e90a7c70 (historical baseline superseded by fix-round-3 verification above).** Fix round 2 adds bounded baseline sequential JPEG validation (DQT/DHT canonical tables, SOF0 sampling/quantization refs, DRI/SOS baseline params, Huffman entropy MCU/block decoding through restart markers/byte alignment to EOI), explicit safe omission (`decodeArchivedPhoto -> null`, raster background omitted only) for unsupported-but-bounded JPEG modes (progressive, arithmetic/lossless/hierarchical, partial/multiple scans), early APNG (`acTL`/`fcTL`/`fdAT`) rejection before embed/allocation with `Archived PNG` errors -> `409 export_failed`, and `verifyPlacementPhoto` guarding direct deterministic `placementPdf` `options.photo` callers. PHP `/workshop.php` mapping remains `service 409 export_failed -> PHP 409 safe error page` with no bytes. Test Engineer added regressions only under `tests/**`, replacing the old synthetic `makeJpeg` fixture with a genuinely browser-decodable baseline sequential JPEG generator and covering fake/table-less/invalid-entropy/restart JPEG rejection, progressive/multi-scan/arithmetic safe raster omission, direct `options.photo` guards, animated PNG early rejection before CRC/decode, static multi-IDAT/ancillary/eXIf PNG acceptance, HTTP `409 export_failed` and progressive `200` fallback, and a Chromium browser decode probe. Final counts on historical snapshot e90a7c70: PHP 8.3.1/8.0.30 `php -l` 8/8 and runtime 35/35 each; offline `pnpm test` 377 total (280 pass, 97 clean skips: 62 PostgreSQL + 35 PHP, 0 failed); full `pnpm check` with PHP 8.3.1 + explicit PostgreSQL 17.12 `TEST_DATABASE_URL` passed Prettier/ESLint/typecheck/build, 377/377 Node tests and 130/130 Playwright tests. Coordinator re-ran full `pnpm check` and a fresh live PostgreSQL 17.12/service/seed A (`fd1fac78…`, order `b991ffaf…`)/PHP A+B smoke: SVG 3731 bytes/PDF 37533 bytes (A3 297×420 mm, fixed 2000 metadata) deterministic; PHP exact service bytes; rotated B `0616442f…` published while service/PHP exports stayed byte-identical to A and workshop view A unchanged; cross-shop 403/403/404, PHP B safe 404, invalid query 400, POST 405 Allow GET, desktop/phone 390×844 links/no overflow. Round-0 and fix-round-1 records below are historical baseline (fix-round-1 374 Node/129 Playwright/PHP 35/35 counts belong to snapshot b4b724e5); the `413 export_too_large` branch remains pending end-to-end verification and physical checks remain pending.
+
+**Issue #9 fix round 1 (review 1 R1-01..R1-03): verified locally on historical snapshot b4b724e5 (historical baseline superseded by fix-round-2 verification above).** Fix round 1 adds pure PNG/JPEG structure validation, EXIF orientation 1–8 mapping and oriented-dimension checks, and pre-embed pixel/dimension budget limits in the service photo path; PHP `/workshop.php` error mapping stays `service 409 export_failed -> PHP 409 safe error page` with no bytes. Test Engineer added regressions only under `tests/**`: JPEG little/big-endian APP1 and PNG eXIf orientation fixtures covering 1–8 including rotations/reflections/transposes with PDF affine/ExtGState inspection, dimension mismatch, header-only/truncated/missing-EOI/corrupt-CRC rejection, over-budget huge-header tiny fixtures rejected before embedding, safe `409 export_failed` with no bytes/attachment on the route, normal-photo determinism, and PHP 409 mapping. Final verification: PHP 8.3.1 and 8.0.30 per-file `php -l` 8/8 and PHP runtime tests 35/35 each; offline `pnpm test` 374 total (277 pass, 97 clean skips: 62 PostgreSQL + 35 PHP, 0 failed); full `pnpm check` with PHP 8.3.1 + explicit PostgreSQL 17.12 `TEST_DATABASE_URL` passed Prettier, ESLint `--max-warnings 0`, typecheck/build, 374/374 Node tests (0 skipped) and 129/129 Playwright tests. Coordinator independently re-ran full `pnpm check` and a fresh live PostgreSQL 17.12/migrations 001-003/service/seed A (`ce1dde66…`)/PHP A+B smoke: order under A exported SVG 3731 bytes and PDF 37533 bytes (A3 297×420 mm, fixed 2000 metadata, deterministic); PHP downloads matched exact service bytes; after rotating sector to 35° and publishing B (`cd793e0a…`, DB current pointer B), service/PHP exports stayed byte-identical to A and the workshop view still showed A unchanged; cross-shop 403/403/404, PHP B safe 404, invalid/missing query 400, wrong method 405 Allow GET, phone 390×844 links visible/no overflow. The `413 export_too_large` branch remains documented but not exercised end-to-end (verified >32 MiB fixture impractical); physical checks remain pending; independent re-review is tracked in issue #9 and not claimed as PASS here.
+
+**Issue #9 (M4.2) round-0 verified locally (historical baseline before fix round 1).** The workshop
+export route, deterministic monochrome SVG/1:1 placement PDF generators,
+reproduction gate, strict content-type/body validation, exact-byte attachment
+headers, safe error mapping and reproducible-line-only download links are
+implemented and verified. PHP 8.3.1/8.0.30 per-file `php -l` 8/8 and PHP runtime
+tests 35/35 each; offline `pnpm test` 368 total (271 pass, 97 clean skips: 62
+PostgreSQL + 35 PHP, 0 failed); full `pnpm check` with PHP 8.3.1 + explicit
+PostgreSQL 17.12 `TEST_DATABASE_URL` passed Prettier, ESLint
+`--max-warnings 0`, typecheck/build, 368/368 Node tests (0 skipped) and 129/129
+Playwright tests. Coverage includes pure deterministic export/18×3 mm mark at
+X=12,Y=-85/four bolt targets/100 mm scale bar/finish-color independence,
+PNG/JPEG/WebP photo handling, corrupt-image `409 export_failed`, every
+reproduction issue blocking output, HTTP auth/method/path/404/409/413 headers,
+PostgreSQL A-then-rotated-B byte identity/restart/no-mutation/cross-shop, PHP
+download streaming/error pages/link allowlist and browser downloads. Coordinator
+re-ran full `pnpm check` and a fresh live PostgreSQL 17.12/service/seed/PHP A+B
+smoke: order under A exported SVG 3731 bytes and PDF 37533 bytes (A3 297×420 mm,
+fixed 2000 metadata, deterministic); PHP downloads matched exact service bytes;
+after rotating sector to 35° and publishing B, `published_variants` pointed to B
+while service/PHP exports stayed byte-identical to A and the workshop view still
+showed A; cross-shop 403/403/404, PHP B safe 404, invalid/missing query 400,
+wrong method 405 Allow GET, phone 390×844 links visible/no overflow. M4.1 tests
+were updated to allow only safe read-only export anchors. Issue #9 independent
+review is tracked in GitHub issue #9 and not claimed as PASS here before the
+reviewer returns. The 413 `export_too_large` branch is covered by code review but
+not end-to-end (a verified >32 MiB fixture is impractical). Physical/workshop
+pre-production checks (laser-software import, actual-size print and 100 mm bar,
+real-variant/fixture registration) remain **PENDING** separate checks. The M4.1
+history below is preserved as historical baseline.
 
 **Fix round 2 (review findings R1-03 remaining, R2-01, R2-02) verified locally.**
 The explicit ECMAScript trim blank set (U+0085 NEL excluded, so U+0085-only
@@ -539,10 +667,10 @@ issue #8 results below (with issue #7 fix-round-3 baseline) are historical:
   here before the reviewer returns.
 - **Still pending:** production PHP web-server/deployment configuration (rewrite
   rules, HTTPS, CSP/security hardening, production operator authentication for the
-  workshop view), real-device/physical/workshop checks, idempotent notification
-  delivery beyond confirmation replay, M4.2 production output generation (must
-  reuse the shared evaluator and refuse output unless a line is verified
-  reproducible), and pricing, tax, payment and fulfillment.
+  workshop/export view), physical/workshop pre-production checks (laser-software
+  import, actual-size print/100 mm bar/18 × 3 mm mark measurement, real-variant/
+  fixture registration), independent issue #9 review, idempotent notification
+  delivery beyond confirmation replay, and pricing, tax, payment and fulfillment.
 
 ## Manual verification
 
@@ -598,7 +726,44 @@ issue #8 results below (with issue #7 fix-round-3 baseline) are historical:
    `400`; with `POST` verify `405` + `Allow: GET`; with an unknown order verify
    `404`; and with the service stopped verify `502` with no upstream body leaked.
    Check desktop and phone widths have no horizontal overflow.
-8. Lint every PHP file with one command per file (PHP CLI `-l` only checks one path):
+8. Issue #9 production downloads: open the read-only workshop page for an order with
+   a reproducible line and verify **Download SVG artwork** / **Download placement
+   PDF (1:1)** links appear (`data-export-link="svg"`/`"pdf"`) and point to
+   `/workshop.php?orderId=<uuid>&lineId=<id>&export=svg|pdf`; download both and
+   verify the SVG is dimensioned monochrome black artwork with only engraving paths
+   (no photo/finish color/guides), the PDF is a 1:1 placement sheet with four
+   targets, origin cross, artwork and 100 mm scale bar, and the response headers
+   carry the exact content type, `Content-Disposition: attachment; filename="..."`
+   safe ASCII filename, `Content-Length`, `Cache-Control: no-store` and
+   `X-Content-Type-Options: nosniff`. Check a held/unreproducible line shows only
+   the held note and no download links, and a direct export query for it returns a
+   `409` safe error page with no file bytes. Verify a bad/missing `orderId`,
+   `lineId` or `export` returns `400`, a wrong method `405` + `Allow: GET`, missing
+   `MERCHANT_TOKEN` `503`, an unknown order/line `404`, service `409`/other errors
+   map safely (`409`/`502`) without leaking upstream bodies or token, and no PHP
+   session cookie is set. Confirm deterministic PDFs are byte-identical across two
+   downloads and republishing a new revision after confirmation does not change
+   the archived line's exports. For fix round 1, also verify a valid EXIF-oriented
+   (for example Orientation 6) archived JPEG matches the browser-oriented photo box
+   and registration targets, a header-only/truncated/corrupt PNG or JPEG and a
+   dims-mismatched or over-budget (over 16,777,216 pixels or 8192 px longest side)
+   archived photo return `409 export_failed` without bytes, and a normal orientation-1
+   photo remains deterministic. For fix round 2, also verify a genuinely
+   browser-decodable baseline JPEG embeds deterministically while the old synthetic
+   fake-scan JPEG is rejected/omitted, progressive/unsupported JPEG modes omit only
+   the raster background without handing bytes to pdf-lib, an animated PNG
+   (`acTL`/`fcTL`/`fdAT`) returns `409 export_failed` early before embed/allocation,
+   and direct `placementPdf` `options.photo` bytes are validated before
+   `embedPng`/`embedJpg`. For fix round 3, also verify an incomplete 40×20 static
+   PNG (valid chunks/CRC/EOI structure but short/incomplete DEFLATE scanlines), bad
+   Adler-32, extra output bytes, invalid filter type or invalid DEFLATE block is
+   rejected as `409 export_failed` without PDF bytes/attachment before pdf-lib, while
+   valid static RGB/RGBA/grayscale/16-bit/palette/Adam7/eXIf/ancillary/multiple-IDAT
+   PNGs including `chainring.png` embed deterministically with unchanged behavior and
+   animated PNG/JPEG behavior is unchanged. The pre-existing M4.1 workshop tests were
+   updated to allow only these safe read-only export anchors while still forbidding
+   edit/mutation controls, and M4.2 PHP/browser download regressions were added.
+9. Lint every PHP file with one command per file (PHP CLI `-l` only checks one path):
    POSIX shell:
 
    ```sh

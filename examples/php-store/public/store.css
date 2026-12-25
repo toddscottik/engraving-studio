@@ -463,13 +463,43 @@ code {
 .workshop-revision,
 .workshop-fit,
 .workshop-machine-fit,
-.workshop-issues {
+.workshop-issues,
+.workshop-exports {
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #f8fafb;
   font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.workshop-export-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 0;
+}
+.workshop-export-links .export-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.workshop-export-held {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #f0c2b8;
+  border-radius: 10px;
+  background: #fef3f2;
+  color: #7a271a;
+  font-size: 12px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .workshop-fit-layers,

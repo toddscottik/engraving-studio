@@ -1,11 +1,39 @@
-import { PDFDocument, PrintScaling, StandardFonts, rgb } from 'pdf-lib'
+import {
+  PDFDocument,
+  PrintScaling,
+  StandardFonts,
+  rgb,
+  concatTransformationMatrix,
+  drawObject,
+  popGraphicsState,
+  pushGraphicsState,
+  setGraphicsState,
+} from 'pdf-lib'
 import paper from 'paper'
 import contours from '../../references/chainring/contours.json' with { type: 'json' }
 import example from '../../references/chainring/template.json' with { type: 'json' }
 import { toItem, type Measured, type Point } from '../geometry/geometry.ts'
 import { frame, type Surface } from '../geometry/surface.ts'
 import { outputLayout } from './output.ts'
+import {
+  assertArchivedPhotoDimensions,
+  assertPlacementPhotoBudget,
+  maxPlacementPhotoDimension,
+  maxPlacementPhotoPixels,
+  orientedPhotoDimensions,
+  verifyPlacementPhoto,
+  type ExifOrientation,
+  type OrderArchivedPhoto,
+} from './photo.ts'
 
+export { maxPlacementPhotoDimension, maxPlacementPhotoPixels, type ExifOrientation }
+
+export type PlacementPdfOptions = {
+  deterministic?: boolean
+  photo?: OrderArchivedPhoto | null
+}
+
+const fixedPdfDate = new Date('2000-01-01T00:00:00.000Z')
 const pt = (mm: number) => (mm * 72) / 25.4
 const format = (mm: number) => Number(mm.toFixed(3))
 const inset = 16,
@@ -85,11 +113,112 @@ export function placementPlan(measured: Measured[], surface: Surface) {
   return { sheet, origin, photo, scale, bounds, targets: targets.map(position) }
 }
 
+type PhotoImage = {
+  src: string
+  naturalWidth: number
+  naturalHeight: number
+  decode(): Promise<void>
+}
+type PhotoContext = {
+  fillStyle: string
+  fillRect(x: number, y: number, width: number, height: number): void
+  drawImage(image: PhotoImage, x: number, y: number, width: number, height: number): void
+}
+type PhotoCanvas = {
+  width: number
+  height: number
+  getContext(kind: '2d'): PhotoContext | null
+  toDataURL(type: string, quality?: number): string
+}
+type PhotoBrowserGlobals = {
+  Image?: new () => PhotoImage
+  document?: { createElement(tag: 'canvas'): PhotoCanvas }
+}
+
+type PhotoBox = { x: number; y: number; width: number; height: number }
+type AffineMatrix = { a: number; b: number; c: number; d: number; e: number; f: number }
+
+// Map the raw image XObject unit square (u right, v up with image row 0 at
+// v = 1) into the archived oriented display box in PDF points. The raw XObject
+// bytes are never rotated/mutated; all eight EXIF orientations (including 90/270
+// swaps and reflections) are expressed as one affine matrix.
+function placementPhotoMatrix(
+  photo: PhotoBox,
+  sheetHeight: number,
+  rawWidth: number,
+  rawHeight: number,
+  orientation: ExifOrientation,
+): AffineMatrix {
+  const oriented = orientedPhotoDimensions({ width: rawWidth, height: rawHeight, orientation })
+  const baseX = pt(photo.x)
+  const baseY = pt(sheetHeight - photo.y)
+  const scaleX = photo.width / oriented.width
+  const scaleY = photo.height / oriented.height
+  const ax = pt(scaleX)
+  const ay = pt(scaleY)
+  const map = (u: number, v: number): { x: number; y: number } => {
+    const rawX = u * rawWidth
+    const rawY = (1 - v) * rawHeight
+    let displayX: number
+    let displayY: number
+    switch (orientation) {
+      case 1:
+        displayX = rawX
+        displayY = rawY
+        break
+      case 2:
+        displayX = rawWidth - rawX
+        displayY = rawY
+        break
+      case 3:
+        displayX = rawWidth - rawX
+        displayY = rawHeight - rawY
+        break
+      case 4:
+        displayX = rawX
+        displayY = rawHeight - rawY
+        break
+      case 5:
+        displayX = rawY
+        displayY = rawX
+        break
+      case 6:
+        displayX = rawHeight - rawY
+        displayY = rawX
+        break
+      case 7:
+        displayX = rawHeight - rawY
+        displayY = rawWidth - rawX
+        break
+      case 8:
+        displayX = rawY
+        displayY = rawWidth - rawX
+        break
+    }
+    return { x: baseX + ax * displayX, y: baseY - ay * displayY }
+  }
+  const origin = map(0, 0)
+  const right = map(1, 0)
+  const up = map(0, 1)
+  return {
+    a: right.x - origin.x,
+    b: right.y - origin.y,
+    c: up.x - origin.x,
+    d: up.y - origin.y,
+    e: origin.x,
+    f: origin.y,
+  }
+}
+
 async function photoJpeg(src: string) {
-  const image = new Image()
+  // Resolve browser globals dynamically so the shared module stays import-safe
+  // under the server's non-DOM TypeScript configuration.
+  const globals = globalThis as unknown as PhotoBrowserGlobals
+  if (!globals.Image || !globals.document) throw Error('Could not prepare the photo for printing.')
+  const image = new globals.Image()
   image.src = src
   await image.decode()
-  const canvas = document.createElement('canvas')
+  const canvas = globals.document.createElement('canvas')
   const ratio = Math.min(1, 4096 / Math.max(image.naturalWidth, image.naturalHeight))
   canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio))
   canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
@@ -101,12 +230,24 @@ async function photoJpeg(src: string) {
   return canvas.toDataURL('image/jpeg', 0.92)
 }
 
-export async function placementPdf(measured: Measured[], surface: Surface) {
+export async function placementPdf(
+  measured: Measured[],
+  surface: Surface,
+  options: PlacementPdfOptions = {},
+) {
   const { sheet, origin, photo, scale, targets, bounds } = placementPlan(measured, surface)
   const { width: w, height: h } = sheet
-  const doc = await PDFDocument.create()
+  const deterministic = options.deterministic === true
+  // Deterministic mode fixes metadata dates and avoids pdf-lib's create-time
+  // timestamps so identical inputs serialize to identical bytes over time.
+  const doc = deterministic ? await PDFDocument.create({ updateMetadata: false }) : await PDFDocument.create()
   doc.setTitle('Engraving placement - actual size')
   doc.setCreator('Engraving Studio')
+  if (deterministic) {
+    doc.setProducer('pdf-lib (https://github.com/Hopding/pdf-lib)')
+    doc.setCreationDate(fixedPdfDate)
+    doc.setModificationDate(fixedPdfDate)
+  }
   doc.catalog.getOrCreateViewerPreferences().setPrintScaling(PrintScaling.None)
   const page = doc.addPage([pt(w), pt(h)])
   const regular = await doc.embedFont(StandardFonts.Helvetica)
@@ -165,13 +306,60 @@ export async function placementPdf(measured: Measured[], surface: Surface) {
   )
   line(inset, 44, end, 44)
   if (surface.photo) {
-    const image = await doc.embedJpg(await photoJpeg(surface.photo.src))
-    page.drawImage(image, {
-      ...at(photo.x, photo.y + photo.height),
-      width: pt(photo.width),
-      height: pt(photo.height),
-      opacity: 0.22,
-    })
+    if (deterministic) {
+      // Server output never uses DOM/canvas. Archived PNG/JPEG bytes are
+      // structurally validated and budget-checked by the pure inspector before
+      // pdf-lib embedding; WebP or undecodable photo data omits the raster
+      // background while retaining the photo bounds border and registration
+      // marks. EXIF orientation 1-8 is applied as a raw PDF affine transform
+      // over the unchanged image XObject.
+      const archived = options.photo ?? null
+      if (archived) {
+        if (!surface.photo) throw Error('Archived photo metadata requires a photo surface.')
+        assertPlacementPhotoBudget(archived.width, archived.height)
+        const metadata = verifyPlacementPhoto(archived)
+        assertPlacementPhotoBudget(metadata.width, metadata.height)
+        assertArchivedPhotoDimensions(metadata, surface.photo.width, surface.photo.height)
+        let image
+        try {
+          image =
+            archived.type === 'png' ? await doc.embedPng(archived.bytes) : await doc.embedJpg(archived.bytes)
+        } catch {
+          throw Error('Archived photo could not be embedded for printing.')
+        }
+        if (image.width !== metadata.width || image.height !== metadata.height) {
+          throw Error('Archived photo dimensions do not match the embedded image.')
+        }
+        if (metadata.orientation === 1) {
+          page.drawImage(image, {
+            ...at(photo.x, photo.y + photo.height),
+            width: pt(photo.width),
+            height: pt(photo.height),
+            opacity: 0.22,
+          })
+        } else {
+          const matrix = placementPhotoMatrix(photo, h, metadata.width, metadata.height, metadata.orientation)
+          const xObjectKey = page.node.newXObject('Image', image.ref)
+          const graphicsState = doc.context.obj({ Type: 'ExtGState', ca: 0.22 })
+          const graphicsStateKey = page.node.newExtGState('GS', graphicsState)
+          page.pushOperators(
+            pushGraphicsState(),
+            setGraphicsState(graphicsStateKey),
+            concatTransformationMatrix(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f),
+            drawObject(xObjectKey),
+            popGraphicsState(),
+          )
+        }
+      }
+    } else {
+      const image = await doc.embedJpg(await photoJpeg(surface.photo.src))
+      page.drawImage(image, {
+        ...at(photo.x, photo.y + photo.height),
+        width: pt(photo.width),
+        height: pt(photo.height),
+        opacity: 0.22,
+      })
+    }
     page.drawRectangle({
       ...at(photo.x, photo.y + photo.height),
       width: pt(photo.width),

@@ -947,7 +947,8 @@ function store_render_workshop_page(array $config, array $workshop): string
         . '<strong>' . store_e($workshop['confirmedBy']) . '</strong> at <time datetime="'
         . store_e($workshop['confirmedAt']) . '">' . store_e($workshop['confirmedAt']) . '</time></p>'
         . '<p class="product-note">Read-only view of the approved order for the workshop. This demo does not '
-        . 'edit or delete lines, confirm or change the order, run checkout, or generate production output files.</p>'
+        . 'edit or delete lines, confirm or change the order, or run checkout. Production SVG/PDF downloads '
+        . 'appear only for lines verified as reproducible; held lines remain disabled.</p>'
         . '</header>'
         . '<section class="workshop-banner ' . store_e($statusClass) . '" data-workshop-status="'
         . store_e($workshop['status']) . '" data-production-output-allowed="'
@@ -1040,6 +1041,25 @@ function store_render_workshop_page(array $config, array $workshop): string
                 . store_e(implode(' ', $line['reproductionIssues'])) . '"><h3>Reproduction issues</h3>'
                 . '<ul>' . $issueItems . '</ul></div>';
         }
+        $exportHtml = '';
+        if ($line['reproducible'] === true && $line['productionOutputAllowed'] === true) {
+            $exportBase = '/workshop.php?orderId=' . rawurlencode($workshop['orderId'])
+                . '&lineId=' . rawurlencode($line['orderLineId']);
+            $svgHref = $exportBase . '&export=svg';
+            $pdfHref = $exportBase . '&export=pdf';
+            $exportHtml = '<div class="workshop-exports" data-export-available="true">'
+                . '<h3>Production output</h3>'
+                . '<p class="workshop-export-links">'
+                . '<a class="export-link" data-export-link="svg" href="' . store_e($svgHref)
+                . '" download>Download SVG artwork</a>'
+                . '<a class="export-link" data-export-link="pdf" href="' . store_e($pdfHref)
+                . '" download>Download placement PDF (1:1)</a>'
+                . '</p></div>';
+        } else {
+            $exportHtml = '<p class="workshop-export-held" data-export-held="true">'
+                . 'Production output is held for this line until reproduction succeeds. '
+                . 'No download is available.</p>';
+        }
         $html .= '<article class="workshop-line" data-workshop-line="' . store_e($line['orderLineId'])
             . '" data-reproducible="' . ($line['reproducible'] ? 'true' : 'false') . '">'
             . '<div class="workshop-preview">' . $previewHtml . '</div>'
@@ -1068,10 +1088,160 @@ function store_render_workshop_page(array $config, array $workshop): string
             . $itemFitHtml
             . $machineFitHtml
             . $issuesHtml
+            . $exportHtml
             . '</div></article>';
     }
 
     return $html . '</section></main></body></html>';
+}
+
+function store_workshop_export_filename(string $orderId, string $orderLineId, string $format): string
+{
+    $clean = static function (string $value): string {
+        $sanitized = preg_replace('/[^A-Za-z0-9._-]/', '_', $value);
+        if (!is_string($sanitized)) {
+            $sanitized = '';
+        }
+        $sanitized = ltrim($sanitized, '.');
+        if ($sanitized === '') {
+            $sanitized = 'export';
+        }
+        return substr($sanitized, 0, 80);
+    };
+    return $clean($orderId) . '-' . $clean($orderLineId) . '-'
+        . ($format === 'svg' ? 'artwork.svg' : 'placement.pdf');
+}
+
+function store_workshop_export_body_valid(string $format, string $body, int $maxBytes): bool
+{
+    if ($body === '' || strlen($body) > $maxBytes) {
+        return false;
+    }
+    if ($format === 'svg') {
+        return !str_contains($body, "\0")
+            && preg_match('//u', $body) === 1
+            && preg_match('/^<svg(?:\s|>)/', $body) === 1
+            && str_ends_with($body, '</svg>');
+    }
+    return str_starts_with($body, '%PDF-')
+        && str_contains(substr($body, -2048), '%%EOF');
+}
+
+function store_workshop_export_error_code(string $body): ?string
+{
+    try {
+        $decoded = json_decode($body, true, 16, JSON_THROW_ON_ERROR);
+    } catch (JsonException $error) {
+        return null;
+    }
+    if (!is_array($decoded) || !isset($decoded['error']) || !is_string($decoded['error'])) {
+        return null;
+    }
+    return $decoded['error'];
+}
+
+/**
+ * @param array<string, mixed> $config
+ */
+function store_handle_workshop_export_request(
+    array $config,
+    string $orderId,
+    string $orderLineId,
+    string $format,
+    ?string $token
+): void {
+    if ($token === null) {
+        store_send_html(
+            503,
+            store_error_page(
+                'The workshop order view is not configured on this server. Set the server-only MERCHANT_TOKEN process variable.'
+            )
+        );
+        return;
+    }
+    $suffix = $format === 'svg' ? '/artwork.svg' : '/placement.pdf';
+    $path = '/shops/' . rawurlencode($config['shopId'])
+        . '/orders/' . rawurlencode($orderId)
+        . '/lines/' . rawurlencode($orderLineId)
+        . $suffix;
+    try {
+        $response = store_service_request(
+            $config,
+            'GET',
+            $path,
+            null,
+            null,
+            STORE_MAX_EXPORT_RESPONSE_BYTES,
+            15,
+            $token
+        );
+    } catch (StoreUpstreamError $error) {
+        store_send_html(
+            502,
+            store_error_page('The production file is unavailable. The service could not be reached.')
+        );
+        return;
+    }
+
+    $upstreamStatus = $response['status'];
+    if ($upstreamStatus === 200) {
+        $expectedType = $format === 'svg' ? 'image/svg+xml; charset=utf-8' : 'application/pdf';
+        if (
+            strcasecmp(trim($response['contentType']), $expectedType) !== 0
+            || !store_workshop_export_body_valid($format, $response['body'], STORE_MAX_EXPORT_RESPONSE_BYTES)
+        ) {
+            store_send_html(
+                502,
+                store_error_page('The production file is unavailable. The service returned an invalid response.')
+            );
+            return;
+        }
+        $filename = store_workshop_export_filename($orderId, $orderLineId, $format);
+        http_response_code(200);
+        header('Content-Type: ' . $expectedType);
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . strlen($response['body']));
+        header('Cache-Control: no-store');
+        header('X-Content-Type-Options: nosniff');
+        echo $response['body'];
+        exit;
+    }
+
+    $errorCode = store_workshop_export_error_code($response['body']);
+    if ($upstreamStatus === 404) {
+        if ($errorCode === 'order_not_found') {
+            store_send_html(404, store_error_page('Order not found.'));
+            return;
+        }
+        if ($errorCode === 'line_not_found') {
+            store_send_html(404, store_error_page('Order line not found.'));
+            return;
+        }
+    }
+    if ($upstreamStatus === 409) {
+        if ($errorCode === 'reproduction_failed') {
+            store_send_html(
+                409,
+                store_error_page(
+                    'Production output is blocked because this order line could not be reproduced. Review the reproduction issues on the workshop view.'
+                )
+            );
+            return;
+        }
+        if ($errorCode === 'export_failed') {
+            store_send_html(
+                409,
+                store_error_page(
+                    'Production output is blocked because the file could not be generated for this order line.'
+                )
+            );
+            return;
+        }
+    }
+    store_send_html(
+        502,
+        store_error_page('The production file is unavailable. The service returned an error.')
+    );
 }
 
 /**
@@ -1088,6 +1258,32 @@ function store_handle_workshop_request(array $config, string $method): void
         throw new StoreHttpError(400, 'bad_request');
     }
     $orderId = strtolower($rawOrderId);
+    $hasLineId = array_key_exists('lineId', $_GET);
+    $hasExport = array_key_exists('export', $_GET);
+    if ($hasLineId || $hasExport) {
+        $rawLineId = $_GET['lineId'] ?? null;
+        $rawExport = $_GET['export'] ?? null;
+        if (
+            !is_string($rawLineId)
+            || !store_is_identifier($rawLineId)
+            || !is_string($rawExport)
+            || !in_array($rawExport, ['svg', 'pdf'], true)
+        ) {
+            store_send_html(
+                400,
+                store_error_page('A valid orderId, lineId and export=svg|pdf query are required for a production download.')
+            );
+            return;
+        }
+        store_handle_workshop_export_request(
+            $config,
+            $orderId,
+            $rawLineId,
+            $rawExport,
+            store_merchant_token()
+        );
+        return;
+    }
     $token = store_merchant_token();
     if ($token === null) {
         store_send_html(

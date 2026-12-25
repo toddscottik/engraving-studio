@@ -1,5 +1,6 @@
-import { type FontName, type Layer } from '../src/geometry/geometry.ts'
+import { type FontName, type Layer, type Measured } from '../src/geometry/geometry.ts'
 import { fontNames } from '../src/geometry/geometry.ts'
+import type { Surface } from '../src/geometry/surface.ts'
 import type { StartingLayer } from '../src/merchant/draft.ts'
 import type { MerchantVariant } from '../src/merchant/variant.ts'
 import { parseMerchantVariant } from '../src/project/variant.ts'
@@ -161,6 +162,20 @@ export type WorkshopLineEvaluationInput = {
   binding: WorkshopLineBinding
   submission: WorkshopStoredSubmission | null
   revision: WorkshopArchivedRevision | null
+}
+
+// The verified final submission content, recomputed geometry and immutable
+// surface returned only for a reproducible line. Export generators consume
+// this instead of trusting client data or reading a current pointer.
+export type WorkshopVerifiedLine = {
+  preset: MerchantVariant
+  measured: Measured[]
+  surface: Surface
+}
+
+export type WorkshopLineExportEvaluation = {
+  line: WorkshopOrderLine
+  verified: WorkshopVerifiedLine | null
 }
 
 export type WorkshopOrderEvaluationInput = {
@@ -1061,7 +1076,7 @@ function validatedItemFit(fit: SubmissionFit): WorkshopItemFit {
   }
 }
 
-export function evaluateWorkshopLine(input: WorkshopLineEvaluationInput): WorkshopOrderLine {
+function evaluateWorkshopLineDetailed(input: WorkshopLineEvaluationInput): WorkshopLineExportEvaluation {
   const issueSet = new Set<ReproductionIssueCode>()
   const addIssue = (code: ReproductionIssueCode) => {
     issueSet.add(code)
@@ -1082,6 +1097,7 @@ export function evaluateWorkshopLine(input: WorkshopLineEvaluationInput): Worksh
     manifest: undefined,
     mediaTypes: undefined,
   }
+  let exportCandidate: WorkshopVerifiedLine | null = null
   if (submissionSafety.scopeMatched) {
     revisionSafety = inspectRevision(input.shopId, binding.variantId, binding.revisionId, revision, addIssue)
 
@@ -1171,12 +1187,21 @@ export function evaluateWorkshopLine(input: WorkshopLineEvaluationInput): Worksh
           addIssue('geometry_mismatch')
         }
       }
+      if (validation.valid && snapshot) {
+        // The recomputation has already been checked against archived revision A
+        // (immutable preset invariants, pinned assets/fonts, preview and fit).
+        exportCandidate = {
+          preset: parsed,
+          measured: validation.measured,
+          surface: parsed.preset.surface as Surface,
+        }
+      }
     }
   }
 
   const issues = reproductionIssueCodes.filter((code) => issueSet.has(code))
   const reproducible = issues.length === 0
-  return {
+  const line: WorkshopOrderLine = {
     ...identifiers,
     name: submissionSafety.safeName,
     finishId: submissionSafety.safeFinishId,
@@ -1193,6 +1218,21 @@ export function evaluateWorkshopLine(input: WorkshopLineEvaluationInput): Worksh
     reproductionIssues: issues,
     productionOutputAllowed: reproducible,
   }
+  const verified =
+    reproducible && line.productionOutputAllowed && issues.length === 0 && exportCandidate !== null
+      ? exportCandidate
+      : null
+  return { line, verified }
+}
+
+export function evaluateWorkshopLine(input: WorkshopLineEvaluationInput): WorkshopOrderLine {
+  return evaluateWorkshopLineDetailed(input).line
+}
+
+export function evaluateWorkshopLineForExport(
+  input: WorkshopLineEvaluationInput,
+): WorkshopLineExportEvaluation {
+  return evaluateWorkshopLineDetailed(input)
 }
 
 function compareCodeUnits(left: string, right: string): number {

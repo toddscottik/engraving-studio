@@ -336,6 +336,7 @@ const allowedTags = new Set([
   'svg',
   'g',
   'path',
+  'a',
 ])
 
 function assertReadOnlyInertHtml(html: string, label = '', requireSvg = true): void {
@@ -370,10 +371,52 @@ function assertReadOnlyInertHtml(html: string, label = '', requireSvg = true): v
   assert.equal(/<input/i.test(html), false, `${label}: input not allowed`)
   assert.equal(/<textarea/i.test(html), false, `${label}: textarea not allowed`)
   assert.equal(/<select/i.test(html), false, `${label}: select not allowed`)
-  assert.equal(/<a\b/i.test(html), false, `${label}: links not allowed on workshop page`)
   assert.equal(/javascript:/i.test(html), false, `${label}: javascript URL not allowed`)
+  // Read-only export anchors are the only permitted links on the workshop page.
+  // Each must be a safe same-origin download for a validated order/line/format.
+  const anchors = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
+  assert.equal((html.match(/<a\b/g) ?? []).length, anchors.length, `${label}: unclosed anchor`)
+  assert.equal((html.match(/<\/a>/g) ?? []).length, anchors.length, `${label}: stray closing anchor`)
+  const anchorHrefs: string[] = []
+  for (const anchor of anchors) {
+    const attributesText = anchor[1]
+    const attributes = new Map<string, string | null>()
+    const attributePattern = /\s+([A-Za-z_:][A-Za-z0-9_.:-]*)(?:="([^"]*)")?/g
+    let consumed = 0
+    for (const match of attributesText.matchAll(attributePattern)) {
+      assert.equal(match.index, consumed, `${label}: malformed anchor attributes`)
+      consumed = match.index! + match[0].length
+      assert.equal(attributes.has(match[1]), false, `${label}: duplicate anchor attribute ${match[1]}`)
+      attributes.set(match[1], match[2] ?? null)
+    }
+    assert.equal(consumed, attributesText.length, `${label}: malformed anchor attributes`)
+    for (const name of attributes.keys()) {
+      assert.ok(
+        ['class', 'data-export-link', 'href', 'download'].includes(name),
+        `${label}: unsafe anchor attribute ${name}`,
+      )
+    }
+    const exportFormat = attributes.get('data-export-link')
+    assert.ok(exportFormat === 'svg' || exportFormat === 'pdf', `${label}: missing export link type`)
+    const href = attributes.get('href')
+    assert.ok(typeof href === 'string', `${label}: export link missing href`)
+    const hrefMatch =
+      /^\/workshop\.php\?orderId=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})&amp;lineId=([A-Za-z0-9._~-]{1,200})&amp;export=(svg|pdf)$/.exec(
+        href,
+      )
+    assert.ok(hrefMatch, `${label}: unsafe export href ${href}`)
+    assert.equal(/^\.+$/.test(hrefMatch[2]), false, `${label}: dot-only export line id`)
+    assert.equal(hrefMatch[3], exportFormat, `${label}: export link format mismatch`)
+    assert.equal(attributes.get('download'), null, `${label}: export link must be a download`)
+    assert.equal(anchor[2].includes('<'), false, `${label}: anchor text contains markup`)
+    const expectedText = exportFormat === 'svg' ? 'Download SVG artwork' : 'Download placement PDF (1:1)'
+    assert.equal(anchor[2], expectedText, `${label}: unexpected export link text`)
+    anchorHrefs.push(href)
+  }
   const hrefs = [...html.matchAll(/\bhref="([^"]*)"/g)].map((match) => match[1])
-  assert.deepEqual(hrefs, ['/store.css'], `${label}: only stylesheet link allowed`)
+  assert.equal(hrefs.length, 1 + anchorHrefs.length, `${label}: unexpected href count`)
+  assert.equal(hrefs[0], '/store.css', `${label}: only stylesheet link and export anchors allowed`)
+  assert.deepEqual(hrefs.slice(1), anchorHrefs, `${label}: unexpected href target`)
   const svgTags = [...html.matchAll(/<(svg|g|path)\b[^>]*>/g)]
   if (requireSvg) {
     assert.ok(svgTags.length >= 3, `${label}: expected inert preview SVG tags`)

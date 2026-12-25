@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -24,6 +24,13 @@ const TOKEN = 'SYNTH_E2E_WORKSHOP_SECRET_TOKEN_60'
 const CONFIRMED_AT = '2026-12-25T10:11:12.000Z'
 const PUBLISHED_AT = '2026-12-24T12:05:00.000Z'
 const CREATED_AT = '2026-12-24T12:00:00.000Z'
+const EXPORT_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="2mm" viewBox="0 0 10 2" fill="black" stroke="none"><path d="M0 0h10v2H0z"/></svg>'
+const EXPORT_PDF = Buffer.concat([
+  Buffer.from('%PDF-1.7\n'),
+  Buffer.from([0x00, 0xff, 0xfe, 0x0d, 0x0a, 0x80]),
+  Buffer.from('\n%%EOF\n'),
+])
 
 type Json = Record<string, unknown>
 
@@ -146,6 +153,23 @@ async function withWorkshopStore(
           body: JSON.stringify(options.buildResponse(match[1])),
         }
       }
+      const exportMatch = request.url.match(
+        /^\/shops\/workshop-a\/orders\/([^/]+)\/lines\/([^/]+)\/(artwork\.svg|placement\.pdf)$/,
+      )
+      if (exportMatch) {
+        requests.push(request)
+        return exportMatch[3] === 'artwork.svg'
+          ? {
+              status: 200,
+              headers: { 'content-type': 'image/svg+xml; charset=utf-8' },
+              body: EXPORT_SVG,
+            }
+          : {
+              status: 200,
+              headers: { 'content-type': 'application/pdf' },
+              body: EXPORT_PDF,
+            }
+      }
     }
     return {
       status: 404,
@@ -198,10 +222,52 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   )
 }
 
+async function expectSafeExportLinks(
+  page: Page,
+  orderId: string,
+  expected: Array<{ lineId: string; formats: Array<'svg' | 'pdf'> }>,
+): Promise<void> {
+  let total = 0
+  for (const line of expected) {
+    const links = page.locator(`[data-workshop-line="${line.lineId}"] a`)
+    await expect(links).toHaveCount(line.formats.length)
+    total += line.formats.length
+    for (const [index, format] of line.formats.entries()) {
+      const link = links.nth(index)
+      const expectedHref = `/workshop.php?orderId=${orderId}&lineId=${line.lineId}&export=${format}`
+      await expect(link).toHaveAttribute('href', expectedHref)
+      await expect(link).toHaveAttribute('data-export-link', format)
+      await expect(link).toHaveAttribute('download', '')
+      await expect(link).not.toHaveAttribute('target')
+      await expect(link).not.toHaveAttribute('rel')
+      const attrs = await link.evaluate((node) =>
+        Array.from(node.attributes)
+          .map((attribute) => attribute.name.toLowerCase())
+          .sort(),
+      )
+      expect(attrs).toEqual(['class', 'data-export-link', 'download', 'href'])
+      const text = format === 'svg' ? 'Download SVG artwork' : 'Download placement PDF (1:1)'
+      await expect(link).toHaveText(text)
+      expect(expectedHref.startsWith(`/workshop.php?orderId=${orderId}&lineId=${line.lineId}&export=`)).toBe(
+        true,
+      )
+      expect(expectedHref.includes('javascript:')).toBe(false)
+    }
+  }
+  await expect(page.locator('main a')).toHaveCount(total)
+  await expect(page.locator('main [contenteditable]')).toHaveCount(0)
+  const hrefs = await page
+    .locator('main a')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href') ?? ''))
+  for (const href of hrefs) {
+    expect(href.startsWith('/workshop.php?orderId=')).toBe(true)
+  }
+}
+
 async function expectReadOnlyInertSvg(page: Page, expectedPath: string): Promise<void> {
   expect(await page.locator('script').count()).toBe(0)
   expect(await page.locator('form, button, input, textarea, select, iframe, object, embed').count()).toBe(0)
-  expect(await page.locator('main a, main [contenteditable]').count()).toBe(0)
+  expect(await page.locator('main [contenteditable]').count()).toBe(0)
   const svgChecks = await page.locator('svg.cart-preview-svg').evaluateAll((nodes) =>
     nodes.map((node) => {
       const elements = [node, ...Array.from(node.querySelectorAll('*'))]
@@ -348,6 +414,10 @@ test('PHP workshop page renders ready order with escaped text, inert preview and
       expect(html).not.toContain('<iframe')
       expect(html).not.toContain('data-x="1"')
       await expectReadOnlyInertSvg(page, dangerousPath)
+      await expectSafeExportLinks(page, ORDER_ID, [
+        { lineId: 'line-a', formats: ['svg', 'pdf'] },
+        { lineId: 'line-b', formats: ['svg', 'pdf'] },
+      ])
       await expectNoHorizontalOverflow(page)
 
       expect(issueLog.pageErrors).toEqual([])
@@ -431,6 +501,8 @@ test('PHP workshop page renders hold_review state, issues and separate machine f
       await expect(lineA.locator('.workshop-machine-fit')).toContainText('review required: yes')
       await expect(lineA.locator('.preview-missing')).toContainText('Preview unavailable')
       await expect(lineA.getByText('Pinned revision metadata unavailable.')).toBeVisible()
+      await expect(lineA.locator('a')).toHaveCount(0)
+      await expect(lineA.locator('[data-export-held="true"]')).toContainText('No download is available.')
 
       const lineB = page.locator('[data-workshop-line="line-b"]')
       await expect(lineB).toHaveAttribute('data-reproducible', 'true')
@@ -438,11 +510,62 @@ test('PHP workshop page renders hold_review state, issues and separate machine f
       await expect(lineB.locator('.workshop-line-status')).toContainText('Production output: allowed')
       await expect(lineB.locator('.workshop-machine-fit')).toHaveAttribute('data-machine-fit', 'unknown')
       await expectReadOnlyInertSvg(page, 'M0 0L10 10Z')
+      await expectSafeExportLinks(page, ORDER_ID, [{ lineId: 'line-b', formats: ['svg', 'pdf'] }])
       await expectNoHorizontalOverflow(page)
 
       const html = await page.content()
       expect(html).not.toContain(TOKEN)
       expect(html).not.toContain('data-x="1"')
+      expect(issueLog.pageErrors).toEqual([])
+      expect(issueLog.consoleErrors).toEqual([])
+    },
+  )
+})
+
+test('PHP workshop export links download exact SVG and PDF bytes without browser credentials reaching the service', async ({
+  page,
+}) => {
+  test.skip('reason' in runtime, 'reason' in runtime ? runtime.reason : 'PHP unavailable')
+  test.setTimeout(120_000)
+  const issueLog = capturePageErrors(page)
+  const buildResponse = (orderId: string) =>
+    workshopResponse(orderId, {
+      lines: [workshopLine({ orderLineId: 'line-a', name: 'ALPINE' })],
+    })
+  await withWorkshopStore(
+    page,
+    { viewport: { width: 1280, height: 900 }, buildResponse },
+    async ({ shopUrl, requests }) => {
+      const response = await page.goto(`${shopUrl}/workshop.php?orderId=${ORDER_ID}`)
+      expect(response?.status()).toBe(200)
+      await expectSafeExportLinks(page, ORDER_ID, [{ lineId: 'line-a', formats: ['svg', 'pdf'] }])
+
+      const svgLink = page.locator('[data-workshop-line="line-a"] [data-export-link="svg"]')
+      const [svgDownload] = await Promise.all([page.waitForEvent('download'), svgLink.click()])
+      expect(svgDownload.suggestedFilename()).toBe(`${ORDER_ID}-line-a-artwork.svg`)
+      const svgPath = await svgDownload.path()
+      expect(svgPath).toBeTruthy()
+      expect(readFileSync(svgPath!, 'utf8')).toBe(EXPORT_SVG)
+
+      const pdfLink = page.locator('[data-workshop-line="line-a"] [data-export-link="pdf"]')
+      const [pdfDownload] = await Promise.all([page.waitForEvent('download'), pdfLink.click()])
+      expect(pdfDownload.suggestedFilename()).toBe(`${ORDER_ID}-line-a-placement.pdf`)
+      const pdfPath = await pdfDownload.path()
+      expect(pdfPath).toBeTruthy()
+      expect(readFileSync(pdfPath!).equals(EXPORT_PDF)).toBe(true)
+
+      expect(requests).toHaveLength(3)
+      expect(requests[0].url).toBe(`/shops/${SHOP}/orders/${ORDER_ID}/workshop`)
+      expect(requests[0].headers.authorization).toBe(`Bearer ${TOKEN}`)
+      expect(requests[1].url).toBe(`/shops/${SHOP}/orders/${ORDER_ID}/lines/line-a/artwork.svg`)
+      expect(requests[1].headers.authorization).toBe(`Bearer ${TOKEN}`)
+      expect(requests[1].headers.cookie).toBeUndefined()
+      expect(requests[2].url).toBe(`/shops/${SHOP}/orders/${ORDER_ID}/lines/line-a/placement.pdf`)
+      expect(requests[2].headers.authorization).toBe(`Bearer ${TOKEN}`)
+      expect(requests[2].headers.cookie).toBeUndefined()
+      const html = await page.content()
+      expect(html).not.toContain(TOKEN)
+      await expectNoHorizontalOverflow(page)
       expect(issueLog.pageErrors).toEqual([])
       expect(issueLog.consoleErrors).toEqual([])
     },
