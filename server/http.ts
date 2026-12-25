@@ -28,6 +28,7 @@ import {
   readShopperSubmission,
   ShopperSubmissionError,
 } from './submissions.ts'
+import { readWorkshopOrder } from './workshop.ts'
 
 export type Logger = {
   info(message: string): void
@@ -467,6 +468,33 @@ async function handleShopperSubmissionRequest(
   sendJson(response, 200, submission)
 }
 
+async function handleOrderWorkshopRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  shopId: string,
+  orderId: string,
+  dependencies: ServiceDependencies,
+): Promise<void> {
+  if ((request.method ?? 'GET') !== 'GET') {
+    sendJson(response, 405, { error: 'method_not_allowed' }, { allow: 'GET' })
+    return
+  }
+
+  const principal = requireMerchant(request, response, dependencies, shopId)
+  if (!principal) return
+
+  if (!dependencies.pool) {
+    sendJson(response, 503, { error: 'service_unavailable' })
+    return
+  }
+  const workshop = await readWorkshopOrder(dependencies.pool, { shopId, orderId })
+  if (!workshop) {
+    sendJson(response, 404, { error: 'order_not_found' })
+    return
+  }
+  sendJson(response, 200, workshop)
+}
+
 async function handleOrderConfirmationRequest(
   request: IncomingMessage,
   response: ServerResponse,
@@ -627,6 +655,18 @@ async function handleRequest(
       submissionId,
       dependencies,
     )
+    return
+  }
+
+  const orderWorkshopMatch = /^\/shops\/([^/]*)\/orders\/([^/]*)\/workshop$/.exec(pathname)
+  if (orderWorkshopMatch) {
+    const shopId = decodeIdentifierSegment(orderWorkshopMatch[1])
+    const orderId = decodeIdentifierSegment(orderWorkshopMatch[2])
+    if (!shopId || !orderId) {
+      sendJson(response, 400, { error: 'bad_request' })
+      return
+    }
+    await handleOrderWorkshopRequest(request, response, shopId, orderId, dependencies)
     return
   }
 

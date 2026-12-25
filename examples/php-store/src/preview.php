@@ -44,7 +44,7 @@ function store_render_preview_svg(array $line): string
         $paths = [];
         $rawPaths = isset($layer['paths']) && is_array($layer['paths']) ? $layer['paths'] : [];
         foreach ($rawPaths as $path) {
-            if (is_string($path) && $path !== '' && strlen($path) <= 200000 && count($paths) < 2000) {
+            if (is_string($path) && $path !== '') {
                 $paths[] = $path;
             }
         }

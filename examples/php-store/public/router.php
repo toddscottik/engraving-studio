@@ -8,6 +8,7 @@ require $storeBase . '/src/preview.php';
 require $storeBase . '/src/cart.php';
 require $storeBase . '/src/order.php';
 require $storeBase . '/src/render.php';
+require $storeBase . '/src/workshop.php';
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
@@ -18,6 +19,7 @@ if (!is_string($path) || $path === '') {
 $isApi = $path === '/api/engraving' || str_starts_with($path, '/api/engraving/');
 $isCart = $path === '/cart.php';
 $isOrder = $path === '/order.php';
+$isWorkshop = $path === '/workshop.php';
 
 try {
     $config = store_config();
@@ -32,6 +34,10 @@ try {
     }
     if ($isOrder) {
         store_handle_order_request($config, $method);
+        return;
+    }
+    if ($isWorkshop) {
+        store_handle_workshop_request($config, $method);
         return;
     }
     if ($path === '/embed.html') {
@@ -73,6 +79,15 @@ try {
     if ($isOrder) {
         store_send_json($error->status, ['ok' => false, 'error' => $error->errorCode]);
     }
+    if ($isWorkshop) {
+        $message = 'Workshop view request could not be completed.';
+        if ($error->status === 400) {
+            $message = 'A valid orderId query parameter is required.';
+        } elseif ($error->status === 405) {
+            $message = 'Only GET is allowed for the workshop view.';
+        }
+        store_send_html($error->status, store_error_page($message));
+    }
     store_send_html(
         $error->status,
         store_error_page($error->status === 404 ? 'Page not found.' : 'Request could not be completed.')
@@ -87,6 +102,12 @@ try {
     }
     if ($isOrder) {
         store_send_json(500, ['ok' => false, 'error' => 'internal_error']);
+    }
+    if ($isWorkshop) {
+        store_send_html(
+            500,
+            store_error_page('The workshop view could not be completed. Check SERVICE_URL and the storefront log.')
+        );
     }
     store_send_html(
         500,

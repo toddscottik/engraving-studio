@@ -71,7 +71,10 @@ function store_render_confirmation_inner(array $confirmation): string
             . store_e($line['sessionId']) . '</code><br>Revision <code>' . store_e($line['revisionId'])
             . '</code></p></li>';
     }
-    return $html . '</ul>';
+    $html .= '</ul>'
+        . '<p class="workshop-link-row"><a class="button-link secondary" data-workshop-link href="/workshop.php?orderId='
+        . store_e(rawurlencode($orderId)) . '">Open read-only workshop view</a></p>';
+    return $html;
 }
 
 function store_render_product_page(

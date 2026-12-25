@@ -11,6 +11,7 @@ const STORE_MAX_CART_BODY_BYTES = 16 * 1024;
 const STORE_MAX_ORDER_BODY_BYTES = 16 * 1024;
 const STORE_MAX_ORDER_RESPONSE_BYTES = 256 * 1024;
 const STORE_MAX_SUBMISSION_RESPONSE_BYTES = 8 * 1024 * 1024;
+const STORE_MAX_WORKSHOP_RESPONSE_BYTES = 32 * 1024 * 1024;
 
 function store_env(string $name, string $default): string
 {

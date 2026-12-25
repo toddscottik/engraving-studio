@@ -1,26 +1,33 @@
 # PHP storefront embedding example
 
-A small, self-contained PHP 8.x storefront for issues #6 (M3.1) and #7 (M3.2). It
+A small, self-contained PHP 8.x storefront for issues #6 (M3.1), #7 (M3.2) and #8 (M4.1). It
 serves the built `embed.html` shopper UI, proxies only the configured shop/variant
 scope of the allowed anonymous shopper-session and submission routes to the
 configured engraving service, verifies a submitted ID against its configured shop
 and variant, attaches the verified snapshot to independent PHP-session cart lines,
 and (issue #7) offers a minimal demo **Confirm order (demo)** flow that posts the
-scoped cart lines to `POST /order.php` using a server-only `MERCHANT_TOKEN`. It has
-no Composer dependencies and no built-in credentials.
+scoped cart lines to `POST /order.php` using a server-only `MERCHANT_TOKEN`. Issue
+#8 adds a read-only `GET /workshop.php?orderId=<uuid>` workshop page that calls the
+service's merchant-authenticated workshop route server-side, strictly validates the
+response and renders the approved order with a ready/hold production gate, separate
+item and machine fit and reproduction issues. It has no Composer dependencies and no
+built-in credentials.
 
 This is a local integration example, not production authentication, pricing, tax,
 payment, fulfillment or checkout. Those remain with a real store. The issue #7
 order endpoint binds each cart line once to its immutable shopper submission
 through the service's merchant-authenticated order confirmation route; it does not
-process payment or fulfill orders. The service's anonymous shopper routes are scoped
-only by URL shop, variant, session and submission IDs; those IDs act like bearer
-capabilities. A production deployment should restrict/rate-limit and must not expose
-a broad multi-shop proxy. This example limits its proxy to the one configured
-shop/variant, but that is not a replacement for service-side merchant authentication.
-`MERCHANT_TOKEN`, when configured, is used only server-side by `POST /order.php` and
-is never rendered, logged, stored in the PHP session or forwarded by the anonymous
-proxy.
+process payment or fulfill orders. The issue #8 workshop page is a demo-only
+read-only operator view: production needs real operator authentication and
+authorization, and the page never edits/deletes/confirms orders or generates
+production output files (M4.2 remains pending). The service's anonymous shopper
+routes are scoped only by URL shop, variant, session and submission IDs; those IDs
+act like bearer capabilities. A production deployment should restrict/rate-limit and
+must not expose a broad multi-shop proxy. This example limits its proxy to the one
+configured shop/variant, but that is not a replacement for service-side merchant
+authentication. `MERCHANT_TOKEN`, when configured, is used only server-side by
+`POST /order.php` and `GET /workshop.php` and is never rendered, logged, stored in
+the PHP session or forwarded by the anonymous proxy.
 
 ## Requirements
 
@@ -32,7 +39,8 @@ proxy.
   editor.
 - An operator-supplied merchant token for seeding/publishing a variant and a
   server-only `MERCHANT_TOKEN` process variable for the demo order confirmation
-  endpoint. Never commit the token or put it in a browser-visible file.
+  endpoint and the read-only workshop page. Never commit the token or put it in a
+  browser-visible file.
 - A **secure browser context (HTTPS or localhost)** for the embed. Pinned font
   authenticity is verified with Web Crypto SHA-256 (`crypto.subtle.digest`); if
   `crypto.subtle` is unavailable, the embed fails closed with an actionable
@@ -50,7 +58,7 @@ Read from the PHP process environment. There is no `.env` loader.
 | `VARIANT_ID` | `ring-56t` | Storefront's configured variant scope. Also scopes the proxy and cart state. |
 | `PRODUCT_NAME` | `PASS QUEST 56T chainring` | Heading shown on the product page. |
 | `EMBED_DIST_DIR` | `<repo>/dist` | Built Vite output with `embed.html` and `assets/`. |
-| `MERCHANT_TOKEN` | none | Optional server-only merchant bearer token for the issue #7 demo `POST /order.php` order confirmation. Trimmed; blank or control-character values count as unconfigured. Missing token returns `503 {"ok":false,"error":"merchant_not_configured"}`. Never rendered in HTML/JS, logged, stored in the PHP session or forwarded by the anonymous proxy; only the order handler sends it as `Authorization: Bearer <token>` to the service. |
+| `MERCHANT_TOKEN` | none | Optional server-only merchant bearer token for the issue #7 demo `POST /order.php` order confirmation and issue #8 read-only `GET /workshop.php`. Trimmed; blank or control-character values count as unconfigured. Missing token returns `503 {"ok":false,"error":"merchant_not_configured"}` on `/order.php` and a `503` safe error page on `/workshop.php`. Never rendered in HTML/JS, logged, stored in the PHP session or forwarded by the anonymous proxy; only the order and workshop handlers send it as `Authorization: Bearer <token>` to their service endpoints. |
 
 Example for the order demo (PowerShell `$env:MERCHANT_TOKEN = 'YOUR_TOKEN'` for the
 PHP server process only): `MERCHANT_TOKEN='YOUR_TOKEN' php -S 127.0.0.1:8080 -t
@@ -99,8 +107,9 @@ MERCHANT_TOKEN='YOUR_TOKEN' SERVICE_URL='http://127.0.0.1:3001' \
   node --experimental-strip-types examples/php-store/seed.ts
 
 # In a third terminal: serve the storefront example. Export MERCHANT_TOKEN to the
-# PHP process to enable the issue #7 demo order confirmation endpoint; omit it to
-# see the unconfigured hint and 503 merchant_not_configured response.
+# PHP process to enable the issue #7 demo order confirmation endpoint and the issue
+# #8 read-only workshop page; omit it to see the unconfigured hint, 503
+# merchant_not_configured on /order.php and a 503 error page on /workshop.php.
 MERCHANT_TOKEN='YOUR_TOKEN' php -S 127.0.0.1:8080 -t examples/php-store/public examples/php-store/public/router.php
 ```
 
@@ -124,6 +133,7 @@ service cross-origin and the service has no CORS support. Order confirmation cal
 | `GET /api/engraving/shops/:shopId/variants/:variantId/shopper-sessions/:sessionId/submissions/:submissionId` | Same-origin proxy; submission read. |
 | `POST /cart.php` | Cart attach/update; verifies the submission server-side before changing the scoped PHP-session cart. |
 | `POST /order.php` | Demo order confirmation; strict `{}` JSON body, server-only `MERCHANT_TOKEN`, binds all scoped cart lines to their submissions for the shop-scoped PHP-session order id and stores the returned confirmation summary. |
+| `GET /workshop.php?orderId=<uuid>` | Read-only demo workshop order view; server-only `MERCHANT_TOKEN`, calls `GET /shops/{SHOP_ID}/orders/{orderId}/workshop`, strictly validates the response and renders the approved order, production gate, item/machine fit and reproduction issues. No PHP session/cart mutation and no production output generation. |
 
 The proxy parses and validates path segments and then requires the decoded
 shop/variant to equal `SHOP_ID`/`VARIANT_ID` on all four routes before any upstream
@@ -268,11 +278,203 @@ the original `orderId`/`confirmedAt`/lines); adding/removing a cart line surface
 `409 order_conflict`. The panel wraps with `overflow-wrap: anywhere` for phone
 widths without horizontal overflow. No pricing, tax, payment or fulfillment exists.
 
+After confirmation the summary also links to the read-only workshop view
+(`/workshop.php?orderId=<uuid>`), and the stored order id can be passed directly to
+`/workshop.php` without opening or changing the cart.
+
+## Workshop order view (issue #8, M4.1)
+
+`GET /workshop.php?orderId=<uuid>` is a read-only demo operator page for a
+confirmed order. It never starts a PHP session, never reads or mutates cart/order
+state and exposes no edit, delete, confirm, checkout or production-output controls.
+
+- **Method and query:** only `GET` is allowed; other methods return `405` with
+  `Allow: GET` and a safe error page. Missing or invalid `orderId` (must be a UUID)
+  returns a `400` error page. Query values are normalized to lowercase only for
+  UUID comparison; the upstream path uses the configured `SHOP_ID` and that
+  normalized order id.
+- **Server-only token:** `MERCHANT_TOKEN` is read by `store_merchant_token()` in the
+  PHP process environment. Missing/blank/control-character values return a `503`
+  safe error page. The token is sent only as `Authorization: Bearer <token>` on the
+  server-side `GET {SERVICE_URL}/shops/{SHOP_ID}/orders/{orderId}/workshop` request
+  (no client headers/cookies forwarded, no redirects followed) with a separate
+  32 MiB `STORE_MAX_WORKSHOP_RESPONSE_BYTES` cap. It is never rendered in HTML/JS,
+  logged, stored in the PHP session or exposed through the anonymous proxy.
+- **Strict response validation and ready evidence:** before rendering, `src/workshop.php` requires
+  `shopId === SHOP_ID`, UUID `orderId` matching the lowercase-normalized query,
+  `status` in `ready`/`hold_review`, boolean `productionOutputAllowed`,
+  `machineReviewRequired`, line `reproducible`/`productionOutputAllowed` with the
+  documented consistency (`status === ready` iff production allowed iff every line
+  reproduces, and `machineReviewRequired` matching line `machineFit.reviewRequired`),
+  a bounded nonempty `lines` list with allowlisted `orderLineId`, UUID refs, unique
+  order line ids, bounded/well-formed strings and finite numbers, validated finish,
+  variant/face, pinned revision metadata (revision UUID matching the line),
+  placement/preview layers, item fit and separate machine fit shapes, and
+  `reproductionIssues` using only the 10-code service allowlist. **Ready-line
+  evidence (R1-02):** when a line is `reproducible: true`, the validator also
+  requires non-null and internally consistent `name`, `finishId`, `finish`
+  (`finish.id === finishId`), `targetLayerId`, `submissionCreatedAt`, `variant`
+  (`variant.id === line.variantId`), `face`, `revision`
+  (`revision.revisionId === line.revisionId`), `preview` (`targetLayerId`/`name`/
+  `placement.layerId` matching and non-empty `layers`), `itemFit`
+  (`valid === true`, empty `blockers`, at least one layer), consistent `machineFit`
+  and empty `reproductionIssues`; missing or inconsistent ready evidence returns a
+  `502` safe error page instead of rendering Ready. Held/unreproducible lines keep
+  the documented allowed null/best-effort stored fields. Unvalidated response data
+  is never rendered.
+- **Archive identity (R1-01):** the service evaluator requires the archived revision's `revisionId` (case-insensitive canonical UUID) plus shop and variant to equal the line binding before using any archive metadata, content, maps, assets or fonts; an identity mismatch emits `revision_invalid`, derives nothing from that archive and holds the order (`reproducible: false`, `productionOutputAllowed: false`, `hold_review`).
+- **Persisted-text domain alignment (R1-03):** workshop persisted text follows the
+  service domain (valid Unicode UTF-8, no NUL; control characters other than NUL
+  and long values are accepted up to the 32 MiB response cap) for `targetLayerId`,
+  preview target/name/placement and layer `layerId`/`error`, preview `paths`
+  strings, fit layer `layerId`/`error`, affected-letter `layerId`/`char`/`outside`,
+  blocker strings, submission `name` (non-blank, max 128 code points), `finishId`
+  (non-blank, max 128 code points), finish snapshot `id`/`name`, variant/face
+  identities (service content limits 128/256 UTF-16 code units) and revision
+  metadata strings (non-blank no-control `publishedBy`, timestamp, lowercase
+  64-hex digests). URL-safe identifiers, UUIDs, timestamps, enumerations, finite
+  numbers, service allowlisted blocker/edit-rejection codes and exact object keys
+  remain strict. A 4097-byte `targetLayerId` and long/control persisted strings in
+  preview/fit fields accepted by the service are therefore accepted, while
+  malformed UTF-8, NUL, structural violations and missing ready evidence are
+  rejected; all rendered text and preview SVG paths remain escaped. **Blank
+  detection (round 2):** `store_workshop_is_blank` uses the explicit ECMAScript
+  `String.prototype.trim` WhiteSpace + LineTerminator set (`U+0009`, `U+000A`,
+  `U+000B`, `U+000C`, `U+000D`, `U+0020`, `U+00A0`, `U+1680`,
+  `U+2000`–`U+200A`, `U+2028`, `U+2029`, `U+202F`, `U+205F`, `U+3000`, `U+FEFF`)
+  everywhere blank checks run, explicitly excluding U+0085 NEL and all other
+  controls/non-listed code points; a service-valid U+0085-only `finishId` is
+  accepted while NBSP-only/whitespace-only values remain blank.
+- **Finish color swatch guard (R2-01):** optional finish `color` is validated with
+  `store_is_hex_color` (`#rrggbb`) and non-hex colors reject the upstream response
+  as a safe `502`; the renderer also defensively emits the inline background swatch
+  only for `isset($finish['color']) && store_is_hex_color($finish['color'])`, so
+  arbitrary text can never reach inline CSS. This matches the service finish
+  publication schema (optional `#rrggbb` color).
+- **Complete preview rendering (R2-02):** `store_render_preview_svg` renders every
+  validated non-empty string path in order within the response budget (32 MiB for
+  workshop, 8 MiB for cart); the former 2000-path and 200000-byte per-path silent
+  truncation caps are removed, and only non-string/empty paths are defensively
+  skipped. Bounds/viewBox/escaping and untrusted-input safety are unchanged.
+- **Rendering:** the escaped, phone-friendly page shows the order id, `shopId`,
+  `confirmedBy`/`confirmedAt`, a status banner (`Ready` or `Hold for review —
+  production output disabled`) with the production gate, a machine-review flag /
+  known reach conflict notice, and each line's exact escaped spelling, finish
+  name/id/swatch, variant/face, target layer, pinned revision id/publisher/time/
+  content and asset SHA-256 metadata, item fit, separate machine fit (`unknown` /
+  `inside` / `outside`, advisory, reviewRequired), reproduction issues and an inert
+  SVG preview built only from all validated preview layer paths/bounds via the
+  existing escaped `store_render_preview_svg` (no photos, guides, HTML or scripts;
+  complete output without path count/length truncation). Long ids and hashes wrap
+  with `overflow-wrap: anywhere` and a single-column phone layout.
+- **Upstream mapping and secrecy:** upstream `404` with JSON `order_not_found`
+  renders a `404` error page; upstream `401`/`403`/other statuses, malformed or
+  inconsistent success bodies and network/timeout/oversize failures render a `502`
+  safe error page. Upstream response bodies and the token are never echoed or
+  logged. Local `405`/`400`/`503` use the same safe error-page style.
+- **Demo-only authentication caveat:** this endpoint demonstrates the workshop view
+  with a single server-side merchant token and no operator login. Production needs
+  proper operator authentication/authorization (and deployment hardening such as
+  HTTPS/CSP/access logging) before exposing it. No M4.2 production file generation
+  (SVG/PDF artwork, placement sheet or machine output) is implemented here; M4.2
+  must reuse the service's shared evaluator/projection and refuse output unless a
+  line is verified reproducible.
+
 ## Verification status
 
-Separate evidence by layer; issue #7 fix-round-3 final local verification is
-below and the issue #6 fix-round-3 results remain the accepted baseline:
+**Fix round 2 (review findings R1-03 remaining, R2-01, R2-02) verified locally.**
+The explicit ECMAScript trim blank set (U+0085 NEL excluded, so U+0085-only
+`finishId` passes while NBSP/ECMAScript-whitespace-only values stay blank), the
+hex-only finish color validation and defensive swatch guard, and complete preview
+rendering without the 2000-path/200000-byte truncation caps are implemented and
+verified. Test Engineer added regressions for U+0085 finish acceptance vs every
+ECMAScript whitespace finishId rejection (128/129 code-point boundaries), hex-only
+finish color/CSS-injection/control rejection with valid swatch rendering, 2001-path
+SVG and >200000-byte complete escaped path rendering, and a service-ready
+2001-path/U+0085 parity fixture. Final counts on this snapshot: PHP 8.3.1 and
+8.0.30 per-file `php -l` 8/8 and PHP runtime tests 31/31 each; offline `pnpm test`
+351 total (260 pass, 91 clean skips: 60 PostgreSQL + 31 PHP, 0 failed); with
+PHP_BIN 8.3.1 + explicit `TEST_DATABASE_URL` on PostgreSQL 17.12, full `pnpm check`
+passed Prettier, ESLint `--max-warnings 0`, typecheck/build, 351/351 Node tests
+(0 skipped) and 128/128 Playwright tests. Coordinator re-ran full `pnpm check` and
+a fresh live PostgreSQL+service+PHP order-under-A-then-rotated-B desktop/phone
+smoke (A `f6666e23…` confirmed order with two lines, B `983a1e11…` current pointer
+B, workshop view still A unchanged, unknown machine fit, PHP ready page no
+overflow/no edit controls/no token, cross-shop 403/403/404 and safe PHP B 404).
+Independent issue #8 re-review is tracked in issue #8 and not claimed as PASS here
+before the reviewer returns.
 
+**Fix round 1 (review findings R1-01..R1-03) verified locally (historical).** The archive
+revision UUID/scope match before archive use (R1-01), PHP ready-line
+evidence/consistency gate returning `502` on missing or inconsistent ready fields
+(R1-02) and PHP persisted-text validation aligned with the service domain without
+arbitrary byte caps or control-character rejection (R1-03) are implemented.
+Test Engineer added regressions across pure evaluator, HTTP/DB loader guard, PHP
+workshop runtime and browser tests (all ten reason codes, archive UUID/scope
+mismatch holds, ready-evidence null/mismatch/invalid 502s, held null-field lines,
+4097-byte/long/control target/preview/fit persisted text accepted and escaped/
+inert, NUL/malformed UTF-8/structural/ID/digest/timestamp/enum violations
+rejected). Final counts on this snapshot: PHP 8.3.1 and 8.0.30 per-file `php -l`
+8/8 and PHP runtime tests 28/28 each; offline `pnpm test` 346 total (258 pass, 88
+clean skips: 60 PostgreSQL + 28 PHP, 0 failed); with PHP_BIN 8.3.1 + explicit
+`TEST_DATABASE_URL` on PostgreSQL 17.12, full `pnpm check` passed Prettier,
+ESLint `--max-warnings 0`, typecheck/build, 346/346 Node tests (0 skipped) and
+128/128 Playwright tests. Coordinator re-ran full `pnpm check` and a fresh live
+PostgreSQL+service+PHP order-under-A-then-rotated-B desktop/phone smoke (A
+`119f445e…` confirmed order with two lines, B `ed2160fc…` current pointer B,
+workshop view still A unchanged, unknown machine fit, PHP ready page no overflow/
+no edit controls/no token, cross-shop 403/403/404 and safe PHP B 404). Independent
+issue #8 re-review is tracked in issue #8 and not claimed as PASS here before the
+reviewer returns.
+
+Separate evidence by layer; issue #8 round-1 results are above and the round-0
+issue #8 results below (with issue #7 fix-round-3 baseline) are historical:
+
+- **Test Engineer checks (issue #8, round 0 historical):** PHP 8.3.1 and PHP 8.0.30 per-file
+  `php -l` passed on all 8 example PHP files and PHP runtime tests passed 26/26
+  on each version. Offline `pnpm test` without `PHP_BIN` passed 340 total (255
+  pass, 85 clean skips: 59 PostgreSQL + 26 PHP, 0 failed); with `PHP_BIN` PHP
+  8.3.1 and explicit `TEST_DATABASE_URL` on PostgreSQL 17.12, full `pnpm check`
+  passed Prettier, ESLint `--max-warnings 0`, typecheck/build, all 340 Node
+  tests (0 skipped, 0 failed) and all 128 Playwright tests. Coverage includes
+  `tests/server/reproduction.test.ts` (11 pure evaluator cases: all ten
+  allowlisted reason codes individually/combined in deterministic order,
+  immutable preset invariants vs permitted shopper changes, unknown/inside/
+  outside machine fit, raw spelling, fonts/assets/preview/fit/geometry
+  mismatches, multi-line aggregation), `workshop-http.test.ts` (7 auth/method/
+  path/scope/no-pool/safe-log/no-store checks), `workshop.db.test.ts` (4
+  PostgreSQL cases: order under A then publish rotated B showing A unchanged
+  with current pointer B, multi-line/same-variant ordering, read-only SQL/
+  unchanged rows and confirmation behavior, unknown machine fit, known reach
+  conflict advisory, cross-shop 403/404, unreproducible hold cases with
+  INSERT-time/isolated-schema corruption seeding), `php-store-workshop.test.ts`
+  (5 PHP runtime cases: GET-only/orderId/token/error mappings, strict response
+  validation, escaped readiness/hold rendering, inert previews and no mutation
+  controls/leaks) and two `tests/e2e/php-store-workshop.spec.ts` browser cases.
+  No production bug was found. Immutable confirmations/submissions/revisions/
+  assets are untouched and no migration/schema was added.
+- **Coordinator live verification (issue #8, round 0 historical):** Fresh PostgreSQL 17.12 database
+  with migrations `001`/`002`/`003`, `pnpm service`, `examples/php-store/seed.ts`
+  publishing revision A (`40504048…`), PHP 8.3.1 built-in storefront A
+  (`workshop-a`) and B (`workshop-b`) with server-only `MERCHANT_TOKEN`, and
+  Playwright: added ALPHA/BRAVO, edited first to CHARLIE, confirmed order under
+  A; service workshop view returned `ready`, `productionOutputAllowed:true`,
+  `machineReviewRequired:false`, two sorted lines with exact stored names,
+  unknown advisory machine fit, item fit valid, nonempty preview paths and
+  revision A. Then rotated the sector to 35° and published revision B
+  (`76788ad3…`), confirmed `published_variants` pointed to B, and reopened the
+  workshop view: status/lines/preview/fit/revision remained identical to A and
+  no B revision leaked. PHP `GET /workshop.php?orderId=…` rendered the ready
+  page with both escaped names, two inert SVG previews and production gate
+  allowed on desktop 1280x900 and phone 390x844 with no horizontal overflow;
+  the page includes no script tags, forms/inputs/buttons or edit controls and
+  no token. Cross-shop service calls returned 403/403/404; PHP B with A's order
+  returned a safe 404 page without A data; missing/invalid orderId returned 400
+  and POST returned 405 with `Allow: GET`. Coordinator re-ran full `pnpm check`
+  on this tree with PHP 8.3.1 and PostgreSQL 17.12: formatting, ESLint,
+  typecheck/build, 340/340 Node tests and 128/128 Playwright passed. Issue #8
+  independent review is tracked in GitHub issue #8 and is not claimed as PASS
+  here before the reviewer returns.
 - **Test Engineer checks (issue #7, fix round 3):** PHP 8.3.1 and PHP 8.0.30
   per-file `php -l` passed on all 7 example PHP files and PHP runtime tests passed
   21/21 on each version (order tests 12/12 each). Offline `pnpm test` without
@@ -336,9 +538,11 @@ below and the issue #6 fix-round-3 results remain the accepted baseline:
   independent review is tracked in GitHub issue #7 and is not claimed as PASS
   here before the reviewer returns.
 - **Still pending:** production PHP web-server/deployment configuration (rewrite
-  rules, HTTPS, CSP/security hardening), real-device/physical/workshop checks,
-  idempotent notification delivery beyond confirmation replay, M4 workshop
-  retrieval/export, and pricing, tax, payment and fulfillment.
+  rules, HTTPS, CSP/security hardening, production operator authentication for the
+  workshop view), real-device/physical/workshop checks, idempotent notification
+  delivery beyond confirmation replay, M4.2 production output generation (must
+  reuse the shared evaluator and refuse output unless a line is verified
+  reproducible), and pricing, tax, payment and fulfillment.
 
 ## Manual verification
 
@@ -381,7 +585,20 @@ below and the issue #6 fix-round-3 results remain the accepted baseline:
    configured token, verify `400 {"ok":false,"error":"empty_cart"}`; wrong method
    returns `405` + `Allow: POST`, wrong content type `415`, invalid/non-`{}` body
    `400`.
-7. Lint every PHP file with one command per file (PHP CLI `-l` only checks one path):
+7. Issue #8 workshop view: after confirming an order, open the read-only link in
+   the confirmed order summary (or `/workshop.php?orderId=<uuid>`). Verify the
+   escaped Ready/Hold banner, production gate, machine-review flag, each line's
+   exact spelling/finish/variant/face/pinned revision metadata/item fit/separate
+   machine fit/reproduction issues and inert preview, with no edit/delete/confirm
+   or checkout controls. Republish a different revision after confirmation and
+   reload the workshop page; it must still show the order's archived revision and
+   reproduce it, not the new current revision. Verify no token appears in HTML or
+   logs and `/api/engraving/*` still sends no `Authorization`. With the token
+   removed, verify the `503` safe error page; with a bad/missing `orderId` verify
+   `400`; with `POST` verify `405` + `Allow: GET`; with an unknown order verify
+   `404`; and with the service stopped verify `502` with no upstream body leaked.
+   Check desktop and phone widths have no horizontal overflow.
+8. Lint every PHP file with one command per file (PHP CLI `-l` only checks one path):
    POSIX shell:
 
    ```sh
