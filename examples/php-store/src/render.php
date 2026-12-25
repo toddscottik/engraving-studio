@@ -53,8 +53,34 @@ function store_render_cart_line(array $line): string
         . '</div></li>';
 }
 
-function store_render_product_page(array $config, array $lines, ?array $editLine, ?string $editError): string
+function store_render_confirmation_inner(array $confirmation): string
 {
+    $orderId = $confirmation['orderId'];
+    $confirmedBy = $confirmation['confirmedBy'];
+    $confirmedAt = $confirmation['confirmedAt'];
+    $html = '<h3 class="order-confirmation-title">Confirmed order</h3>'
+        . '<p class="order-meta">Order <code data-order-id>' . store_e($orderId) . '</code><br>'
+        . 'Confirmed by <strong data-confirmed-by>' . store_e($confirmedBy) . '</strong> at '
+        . '<time datetime="' . store_e($confirmedAt) . '" data-confirmed-at>' . store_e($confirmedAt)
+        . '</time></p><ul class="order-lines">';
+    foreach ($confirmation['lines'] as $line) {
+        $html .= '<li class="order-line" data-order-line="' . store_e($line['orderLineId']) . '">'
+            . '<p class="order-line-title">Line <code>' . store_e($line['orderLineId']) . '</code></p>'
+            . '<p class="order-line-refs">Submission <code>' . store_e($line['submissionId']) . '</code><br>'
+            . 'Variant <code>' . store_e($line['variantId']) . '</code> · Session <code>'
+            . store_e($line['sessionId']) . '</code><br>Revision <code>' . store_e($line['revisionId'])
+            . '</code></p></li>';
+    }
+    return $html . '</ul>';
+}
+
+function store_render_product_page(
+    array $config,
+    array $lines,
+    ?array $editLine,
+    ?string $editError,
+    ?array $confirmation = null
+): string {
     $editing = $editLine !== null;
     $productName = $config['productName'];
     $embedUrl = store_embed_url($config, $editing ? (string) $editLine['lineId'] : null);
@@ -96,6 +122,28 @@ function store_render_product_page(array $config, array $lines, ?array $editLine
         $cartHtml .= '</ul>';
     }
 
+    $orderPanel = '';
+    if ($lines !== []) {
+        $merchantConfigured = store_merchant_token() !== null;
+        $orderHint = $merchantConfigured
+            ? 'Confirm the scoped cart lines with the server-only merchant token. This demo does not process pricing, tax, payment or fulfillment.'
+            : 'Order confirmation requires the server-only MERCHANT_TOKEN process variable. No token is shown in the browser.';
+        $orderPanel = '<section class="order-panel" data-order-panel data-order-configured="'
+            . ($merchantConfigured ? 'true' : 'false') . '" aria-labelledby="order-heading">'
+            . '<h2 id="order-heading" class="section-title">Order confirmation (demo)</h2>'
+            . '<p class="order-hint" data-order-hint>' . store_e($orderHint) . '</p>'
+            . '<button type="button" class="order-button" id="confirm-order-button" data-order-confirm'
+            . '>Confirm order (demo)</button>'
+            . '<p class="order-message error" role="alert" data-order-error hidden></p>'
+            . '<p class="order-message status" role="status" aria-live="polite" data-order-status hidden></p>'
+            . '</section>';
+    }
+    $confirmationHtml = '<div class="order-confirmation" data-order-confirmation'
+        . ($confirmation === null ? ' hidden' : '') . '>'
+        . ($confirmation === null ? '' : store_render_confirmation_inner($confirmation))
+        . '</div>';
+    $cartHtml .= $orderPanel . $confirmationHtml;
+
     $variantId = store_e($config['variantId']);
     $shopId = store_e($config['shopId']);
 
@@ -108,7 +156,7 @@ function store_render_product_page(array $config, array $lines, ?array $editLine
         . '<h1>' . store_e($productName) . '</h1>'
         . '<p class="product-meta">Variant <code>' . $variantId . '</code> · Shop <code>' . $shopId
         . '</code> · Pictured front face</p>'
-        . '<p class="product-note">This local example demonstrates embedded personalization and server-verified cart attachment. '
+        . '<p class="product-note">This local example demonstrates embedded personalization, server-verified cart attachment and demo order confirmation. '
         . 'Pricing, tax, payment and fulfillment stay with a real store and are not implemented here.</p>'
         . '</header>'
         . '<main class="store-layout">'
@@ -122,7 +170,8 @@ function store_render_product_page(array $config, array $lines, ?array $editLine
         . (count($lines) === 1 ? '' : 's') . '</span></div>'
         . $cartHtml
         . '<p class="cart-note">Each line is bound to a server-verified submission and pinned revision. '
-        . 'Editing one line requires a fresh preview and confirmation and leaves other lines untouched.</p>'
+        . 'Editing one line requires a fresh preview and confirmation and leaves other lines untouched. '
+        . 'Confirming an order binds these lines once; repeating it without changes replays the original confirmation.</p>'
         . '</aside></main>'
         . '<script src="/store.js" defer></script>'
         . '</body></html>';
@@ -136,6 +185,7 @@ function store_handle_product_page(array $config, string $method): void
     }
     store_session_start();
     $lines = store_cart_lines($config);
+    $confirmation = store_stored_confirmation($config);
     $editLine = null;
     $editError = null;
     $requested = $_GET['edit'] ?? null;
@@ -154,5 +204,5 @@ function store_handle_product_page(array $config, string $method): void
             }
         }
     }
-    store_send_html(200, store_render_product_page($config, $lines, $editLine, $editError));
+    store_send_html(200, store_render_product_page($config, $lines, $editLine, $editError, $confirmation));
 }

@@ -512,6 +512,7 @@ test(
         [
           ['001', false],
           ['002', false],
+          ['003', false],
         ],
       )
       const restartedService = await openRevisionService(reopenedPool)

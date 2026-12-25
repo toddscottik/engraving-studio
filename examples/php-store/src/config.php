@@ -8,6 +8,8 @@ const STORE_DEFAULT_PRODUCT_NAME = 'PASS QUEST 56T chainring';
 const STORE_MAX_PROXY_REQUEST_BYTES = 2 * 1024 * 1024;
 const STORE_MAX_PROXY_RESPONSE_BYTES = 32 * 1024 * 1024;
 const STORE_MAX_CART_BODY_BYTES = 16 * 1024;
+const STORE_MAX_ORDER_BODY_BYTES = 16 * 1024;
+const STORE_MAX_ORDER_RESPONSE_BYTES = 256 * 1024;
 const STORE_MAX_SUBMISSION_RESPONSE_BYTES = 8 * 1024 * 1024;
 
 function store_env(string $name, string $default): string
@@ -46,6 +48,26 @@ function store_is_line_id(string $value): bool
 function store_is_hex_color(mixed $value): bool
 {
     return is_string($value) && preg_match('/^#[0-9a-fA-F]{6}$/', $value) === 1;
+}
+
+/**
+ * Read the optional server-only merchant token for order confirmation. The
+ * token is never rendered, logged, stored in the PHP session or forwarded by
+ * the anonymous browser proxy; it is sent only as the Authorization header of
+ * the server-to-service order confirmation POST. Blank or control-character
+ * values are treated as not configured.
+ */
+function store_merchant_token(): ?string
+{
+    $value = getenv('MERCHANT_TOKEN');
+    if ($value === false) {
+        return null;
+    }
+    $token = trim($value);
+    if ($token === '' || preg_match('/[\x00-\x1F\x7F]/', $token) === 1) {
+        return null;
+    }
+    return $token;
 }
 
 /**

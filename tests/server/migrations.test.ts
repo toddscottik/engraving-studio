@@ -234,9 +234,14 @@ test('loadMigrationFiles returns validated SQL migrations in version order', asy
     [
       ['001', 'publication', '001_publication.sql'],
       ['002', 'shopper_submissions', '002_shopper_submissions.sql'],
+      ['003', 'order_line_bindings', '003_order_line_bindings.sql'],
     ],
   )
-  for (const [index, filename] of ['001_publication.sql', '002_shopper_submissions.sql'].entries()) {
+  for (const [index, filename] of [
+    '001_publication.sql',
+    '002_shopper_submissions.sql',
+    '003_order_line_bindings.sql',
+  ].entries()) {
     const sqlPath = fileURLToPath(new URL(`../../server/migrations/${filename}`, import.meta.url))
     const checksum = sha256Hex(await readFile(sqlPath))
     assert.match(checksum, /^[0-9a-f]{64}$/)
@@ -275,6 +280,7 @@ test(
         [
           ['001', 'publication', '001_publication.sql', true],
           ['002', 'shopper_submissions', '002_shopper_submissions.sql', true],
+          ['003', 'order_line_bindings', '003_order_line_bindings.sql', true],
         ],
       )
       const ledgerBefore = await database.pool.query<{
@@ -283,12 +289,13 @@ test(
         checksum: string
         applied_at: Date
       }>('SELECT version, name, checksum, applied_at FROM schema_migrations ORDER BY version')
-      assert.equal(ledgerBefore.rows.length, 2)
+      assert.equal(ledgerBefore.rows.length, 3)
       assert.deepEqual(
         ledgerBefore.rows.map((row) => [row.version, row.name]),
         [
           ['001', 'publication'],
           ['002', 'shopper_submissions'],
+          ['003', 'order_line_bindings'],
         ],
       )
       for (const [index, row] of ledgerBefore.rows.entries()) {
@@ -301,6 +308,7 @@ test(
         [
           ['001', false, first[0].checksum],
           ['002', false, first[1].checksum],
+          ['003', false, first[2].checksum],
         ],
       )
       const ledgerAfter = await database.pool.query<{
@@ -308,7 +316,7 @@ test(
         checksum: string
         applied_at: Date
       }>('SELECT version, checksum, applied_at FROM schema_migrations ORDER BY version')
-      assert.equal(ledgerAfter.rows.length, 2)
+      assert.equal(ledgerAfter.rows.length, 3)
       assert.deepEqual(
         ledgerAfter.rows.map((row) => [row.version, row.checksum, row.applied_at.getTime()]),
         ledgerBefore.rows.map((row) => [row.version, row.checksum, row.applied_at.getTime()]),
@@ -324,6 +332,8 @@ test(
         tables.rows.map((row) => row.table_name).sort(),
         [
           'assets',
+          'order_confirmations',
+          'order_line_bindings',
           'published_revisions',
           'published_variants',
           'review_assets',
@@ -374,6 +384,7 @@ test('a failed migration rolls back its objects and ledger row, then reruns clea
       [
         ['001', true],
         ['002', true],
+        ['003', true],
       ],
     )
     const ledgerAfter = await database.pool.query<{ version: string }>(
@@ -381,7 +392,7 @@ test('a failed migration rolls back its objects and ledger row, then reruns clea
     )
     assert.deepEqual(
       ledgerAfter.rows.map((row) => row.version),
-      ['001', '002'],
+      ['001', '002', '003'],
     )
   } finally {
     await database.cleanup()
@@ -397,6 +408,7 @@ test(
       const first = await runMigrations(database.pool)
       const checksum = first[0].checksum
       const checksum002 = first[1].checksum
+      const checksum003 = first[2].checksum
 
       await database.pool.query("UPDATE schema_migrations SET checksum = $1 WHERE version = '001'", [
         '0'.repeat(64),
@@ -413,6 +425,13 @@ test(
       await database.pool.query("UPDATE schema_migrations SET checksum = $1 WHERE version = '002'", [
         checksum002,
       ])
+      await database.pool.query("UPDATE schema_migrations SET checksum = $1 WHERE version = '003'", [
+        '2'.repeat(64),
+      ])
+      await assert.rejects(() => runMigrations(database.pool), /changed after it was applied/)
+      await database.pool.query("UPDATE schema_migrations SET checksum = $1 WHERE version = '003'", [
+        checksum003,
+      ])
 
       await database.pool.query(
         "INSERT INTO schema_migrations (version, name, checksum) VALUES ('999', 'removed', $1)",
@@ -427,6 +446,7 @@ test(
         [
           ['001', false],
           ['002', false],
+          ['003', false],
         ],
       )
       const rows = await database.pool.query<{ version: string; checksum: string }>(
@@ -435,6 +455,7 @@ test(
       assert.deepEqual(rows.rows, [
         { version: '001', checksum },
         { version: '002', checksum: checksum002 },
+        { version: '003', checksum: checksum003 },
       ])
     } finally {
       await database.cleanup()
@@ -1746,6 +1767,339 @@ test(
         [submissionId],
       )
       assert.deepEqual(after.rows, before.rows)
+    } finally {
+      await database.cleanup()
+    }
+  },
+)
+
+test(
+  'migration 003 adds order confirmation tables, binding scope constraint, composite FKs, checks, index and append-only triggers',
+  { skip },
+  async () => {
+    const database = await createTestDatabase('migrations-orders')
+    try {
+      const pool = database.pool
+      await runMigrations(pool)
+      await seedScopes(pool)
+
+      const bindingScope = await pool.query<{ definition: string }>(
+        `SELECT pg_get_constraintdef(oid) AS definition
+           FROM pg_constraint
+          WHERE conrelid = 'shopper_submissions'::regclass
+            AND conname = 'shopper_submissions_binding_scope_unique'`,
+      )
+      assert.match(
+        bindingScope.rows[0]?.definition ?? '',
+        /UNIQUE \(id, shop_id, variant_id, session_id, revision_id\)/,
+      )
+
+      const columnRows = async (table: string) =>
+        (
+          await pool.query<{ column_name: string }>(
+            `SELECT column_name
+               FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = $1
+              ORDER BY ordinal_position`,
+            [table],
+          )
+        ).rows.map((row) => row.column_name)
+      assert.deepEqual(await columnRows('order_confirmations'), [
+        'shop_id',
+        'order_id',
+        'confirmed_by',
+        'confirmed_at',
+      ])
+      assert.deepEqual(await columnRows('order_line_bindings'), [
+        'shop_id',
+        'order_id',
+        'order_line_id',
+        'submission_id',
+        'variant_id',
+        'session_id',
+        'revision_id',
+      ])
+
+      const constraints = await pool.query<{
+        conname: string
+        contype: string
+        definition: string
+      }>(
+        `SELECT conname, contype::text AS contype, pg_get_constraintdef(oid) AS definition
+           FROM pg_constraint
+          WHERE conrelid IN ('order_confirmations'::regclass, 'order_line_bindings'::regclass)
+            AND contype IN ('p', 'c', 'f')
+          ORDER BY conrelid::regclass::text, contype, conname`,
+      )
+      const byName = new Map(constraints.rows.map((row) => [row.conname, row]))
+      assert.deepEqual(
+        constraints.rows
+          .filter((row) => row.contype === 'c')
+          .map((row) => row.conname)
+          .sort(),
+        [
+          'order_confirmations_confirmed_by_not_blank',
+          'order_confirmations_order_id_not_blank',
+          'order_line_bindings_order_line_id_not_blank',
+        ],
+      )
+      assert.match(
+        byName.get('order_confirmations_pkey')?.definition ?? '',
+        /^PRIMARY KEY \(shop_id, order_id\)$/,
+      )
+      assert.match(
+        byName.get('order_line_bindings_pkey')?.definition ?? '',
+        /^PRIMARY KEY \(shop_id, order_id, order_line_id\)$/,
+      )
+      assert.match(
+        byName.get('order_confirmations_shop_fk')?.definition ?? '',
+        /^FOREIGN KEY \(shop_id\) REFERENCES shops\(id\) ON DELETE RESTRICT$/,
+      )
+      assert.match(
+        byName.get('order_line_bindings_confirmation_fk')?.definition ?? '',
+        /^FOREIGN KEY \(shop_id, order_id\) REFERENCES order_confirmations\(shop_id, order_id\) ON DELETE RESTRICT$/,
+      )
+      assert.match(
+        byName.get('order_line_bindings_submission_fk')?.definition ?? '',
+        /^FOREIGN KEY \(submission_id, shop_id, variant_id, session_id, revision_id\) REFERENCES shopper_submissions\(id, shop_id, variant_id, session_id, revision_id\) ON DELETE RESTRICT$/,
+      )
+
+      const triggers = await pool.query<{ table_name: string; name: string; definition: string }>(
+        `SELECT c.relname AS table_name, t.tgname AS name, pg_get_triggerdef(t.oid) AS definition
+           FROM pg_trigger t
+           JOIN pg_class c ON c.oid = t.tgrelid
+          WHERE t.tgrelid IN ('order_confirmations'::regclass, 'order_line_bindings'::regclass)
+            AND NOT t.tgisinternal
+          ORDER BY c.relname`,
+      )
+      assert.deepEqual(
+        triggers.rows.map((row) => [row.table_name, row.name]),
+        [
+          ['order_confirmations', 'order_confirmations_append_only'],
+          ['order_line_bindings', 'order_line_bindings_append_only'],
+        ],
+      )
+      for (const trigger of triggers.rows) {
+        assert.match(
+          trigger.definition,
+          /BEFORE (?:UPDATE OR DELETE|DELETE OR UPDATE) ON .*(?:order_confirmations|order_line_bindings) .*EXECUTE FUNCTION reject_append_only_mutation\(\)/,
+        )
+      }
+
+      const indexes = await pool.query<{ indexname: string; indexdef: string }>(
+        `SELECT indexname, indexdef
+           FROM pg_indexes
+          WHERE schemaname = current_schema()
+            AND tablename = 'order_line_bindings'
+            AND indexname = 'order_line_bindings_submission_idx'`,
+      )
+      assert.equal(indexes.rows.length, 1)
+      assert.match(indexes.rows[0].indexdef, /\(submission_id, shop_id\)/)
+
+      const pubA = await seedPublished(pool, {
+        shopId: shopA,
+        variantId: ring56,
+        content: contentA,
+        manifest: manifestA,
+      })
+      const pubAOther = await seedPublished(pool, {
+        shopId: shopA,
+        variantId: ring50,
+        content: contentA,
+        manifest: manifestA,
+      })
+      const pubB = await seedPublished(pool, {
+        shopId: shopB,
+        variantId: ring56,
+        content: contentB,
+        manifest: manifestShopB,
+      })
+      const insertSession = `INSERT INTO shopper_sessions (shop_id, variant_id, revision_id)
+        VALUES ($1, $2, $3) RETURNING id`
+      const sessionA = (await pool.query<{ id: string }>(insertSession, [shopA, ring56, pubA.revisionId]))
+        .rows[0].id
+      const sessionOther = (
+        await pool.query<{ id: string }>(insertSession, [shopA, ring50, pubAOther.revisionId])
+      ).rows[0].id
+      const sessionB = (await pool.query<{ id: string }>(insertSession, [shopB, ring56, pubB.revisionId]))
+        .rows[0].id
+
+      const insertSubmission = `INSERT INTO shopper_submissions
+          (shop_id, variant_id, session_id, revision_id, target_layer_id, name, finish_id,
+           finish, content, content_sha256, preview, fit)
+        VALUES ($1, $2, $3, $4, 'caption', 'ALPINE', 'satin',
+                '{"id":"satin","name":"Satin silver"}'::jsonb,
+                '{"finishId":"satin","preset":{}}'::jsonb, $5,
+                '{"targetLayerId":"caption"}'::jsonb,
+                '{"valid":true,"blockers":[],"layers":[]}'::jsonb)
+        RETURNING id`
+      const insertSubmissionRow = async (
+        shopId: string,
+        variantId: string,
+        sessionId: string,
+        revisionId: string,
+        label: string,
+      ) =>
+        (
+          await pool.query<{ id: string }>(insertSubmission, [
+            shopId,
+            variantId,
+            sessionId,
+            revisionId,
+            sha256Hex(`order-migration-${label}`),
+          ])
+        ).rows[0].id
+      const subA = await insertSubmissionRow(shopA, ring56, sessionA, pubA.revisionId, 'a')
+      const subOther = await insertSubmissionRow(shopA, ring50, sessionOther, pubAOther.revisionId, 'other')
+      const subB = await insertSubmissionRow(shopB, ring56, sessionB, pubB.revisionId, 'b')
+
+      const insertHeader = `INSERT INTO order_confirmations (shop_id, order_id, confirmed_by)
+        VALUES ($1, $2, $3)`
+      await pool.query(insertHeader, [shopA, 'order-1', 'operator-mia'])
+      await pool.query(insertHeader, [shopB, 'order-1', 'operator-ben'])
+      await expectPgError(pool, insertHeader, [shopA, '   ', 'operator-mia'], {
+        code: '23514',
+        constraint: 'order_confirmations_order_id_not_blank',
+      })
+      await expectPgError(pool, insertHeader, [shopA, 'order-2', '   '], {
+        code: '23514',
+        constraint: 'order_confirmations_confirmed_by_not_blank',
+      })
+      await expectPgError(pool, insertHeader, ['missing-shop', 'order-2', 'operator-mia'], {
+        code: '23503',
+        constraint: 'order_confirmations_shop_fk',
+      })
+      await expectPgError(pool, insertHeader, [shopA, 'order-1', 'operator-mia'], {
+        code: '23505',
+        constraint: 'order_confirmations_pkey',
+      })
+      const defaultHeader = await pool.query<{ confirmed_at: Date }>(
+        `SELECT confirmed_at FROM order_confirmations WHERE shop_id = $1 AND order_id = $2`,
+        [shopA, 'order-1'],
+      )
+      assert.ok(defaultHeader.rows[0]?.confirmed_at instanceof Date)
+
+      const insertBinding = `INSERT INTO order_line_bindings
+          (shop_id, order_id, order_line_id, submission_id, variant_id, session_id, revision_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)`
+      await pool.query(insertBinding, [shopA, 'order-1', 'line-a', subA, ring56, sessionA, pubA.revisionId])
+      await expectPgError(
+        pool,
+        insertBinding,
+        [shopA, 'order-1', 'line-a', subA, ring56, sessionA, pubA.revisionId],
+        { code: '23505', constraint: 'order_line_bindings_pkey' },
+      )
+      await expectPgError(
+        pool,
+        insertBinding,
+        [shopA, 'order-1', '   ', subA, ring56, sessionA, pubA.revisionId],
+        { code: '23514', constraint: 'order_line_bindings_order_line_id_not_blank' },
+      )
+      await expectPgError(
+        pool,
+        insertBinding,
+        [shopA, 'missing-order', 'line-b', subA, ring56, sessionA, pubA.revisionId],
+        { code: '23503', constraint: 'order_line_bindings_confirmation_fk' },
+      )
+      const crossScopeCases: Array<{
+        label: string
+        values: SqlParam[]
+      }> = [
+        {
+          label: 'cross-shop submission',
+          values: [shopB, 'order-1', 'line-b', subA, ring56, sessionA, pubA.revisionId],
+        },
+        {
+          label: 'cross-variant submission',
+          values: [shopA, 'order-1', 'line-b', subA, ring50, sessionA, pubA.revisionId],
+        },
+        {
+          label: 'cross-session submission',
+          values: [shopA, 'order-1', 'line-b', subA, ring56, sessionOther, pubA.revisionId],
+        },
+        {
+          label: 'cross-revision submission',
+          values: [shopA, 'order-1', 'line-b', subA, ring56, sessionA, pubAOther.revisionId],
+        },
+        {
+          label: 'cross-shop binding uses other shop submission',
+          values: [shopA, 'order-1', 'line-b', subB, ring56, sessionB, pubB.revisionId],
+        },
+        {
+          label: 'cross-variant binding uses other variant submission',
+          values: [shopA, 'order-1', 'line-b', subOther, ring56, sessionOther, pubAOther.revisionId],
+        },
+        {
+          label: 'unknown submission',
+          values: [
+            shopA,
+            'order-1',
+            'line-b',
+            '00000000-0000-0000-0000-000000000000',
+            ring56,
+            sessionA,
+            pubA.revisionId,
+          ],
+        },
+      ]
+      for (const testCase of crossScopeCases) {
+        await expectPgError(pool, insertBinding, testCase.values, {
+          code: '23503',
+          constraint: 'order_line_bindings_submission_fk',
+        })
+      }
+
+      const headerBefore = await pool.query(
+        'SELECT shop_id, order_id, confirmed_by, confirmed_at FROM order_confirmations ORDER BY shop_id, order_id',
+      )
+      const bindingsBefore = await pool.query(
+        `SELECT shop_id, order_id, order_line_id, submission_id, variant_id, session_id, revision_id
+           FROM order_line_bindings ORDER BY shop_id, order_id, order_line_id`,
+      )
+      assert.equal(bindingsBefore.rows.length, 1)
+      await expectPgError(
+        pool,
+        "UPDATE order_confirmations SET confirmed_by = 'changed' WHERE shop_id = $1 AND order_id = $2",
+        [shopA, 'order-1'],
+        { code: '23001', message: /append-only/ },
+      )
+      await expectPgError(
+        pool,
+        'DELETE FROM order_confirmations WHERE shop_id = $1 AND order_id = $2',
+        [shopA, 'order-1'],
+        { code: '23001', message: /append-only/ },
+      )
+      await expectPgError(
+        pool,
+        `UPDATE order_line_bindings SET submission_id = $1
+          WHERE shop_id = $2 AND order_id = $3 AND order_line_id = $4`,
+        [subOther, shopA, 'order-1', 'line-a'],
+        { code: '23001', message: /append-only/ },
+      )
+      await expectPgError(
+        pool,
+        `DELETE FROM order_line_bindings
+          WHERE shop_id = $1 AND order_id = $2 AND order_line_id = $3`,
+        [shopA, 'order-1', 'line-a'],
+        { code: '23001', message: /append-only/ },
+      )
+      assert.deepEqual(
+        (
+          await pool.query(
+            'SELECT shop_id, order_id, confirmed_by, confirmed_at FROM order_confirmations ORDER BY shop_id, order_id',
+          )
+        ).rows,
+        headerBefore.rows,
+      )
+      assert.deepEqual(
+        (
+          await pool.query(
+            `SELECT shop_id, order_id, order_line_id, submission_id, variant_id, session_id, revision_id
+               FROM order_line_bindings ORDER BY shop_id, order_id, order_line_id`,
+          )
+        ).rows,
+        bindingsBefore.rows,
+      )
     } finally {
       await database.cleanup()
     }

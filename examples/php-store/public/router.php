@@ -6,6 +6,7 @@ require $storeBase . '/src/config.php';
 require $storeBase . '/src/http.php';
 require $storeBase . '/src/preview.php';
 require $storeBase . '/src/cart.php';
+require $storeBase . '/src/order.php';
 require $storeBase . '/src/render.php';
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -16,6 +17,7 @@ if (!is_string($path) || $path === '') {
 }
 $isApi = $path === '/api/engraving' || str_starts_with($path, '/api/engraving/');
 $isCart = $path === '/cart.php';
+$isOrder = $path === '/order.php';
 
 try {
     $config = store_config();
@@ -26,6 +28,10 @@ try {
     }
     if ($isCart) {
         store_handle_cart_request($config, $method);
+        return;
+    }
+    if ($isOrder) {
+        store_handle_order_request($config, $method);
         return;
     }
     if ($path === '/embed.html') {
@@ -64,6 +70,9 @@ try {
     if ($isCart) {
         store_send_json($error->status, ['ok' => false, 'error' => $error->errorCode]);
     }
+    if ($isOrder) {
+        store_send_json($error->status, ['ok' => false, 'error' => $error->errorCode]);
+    }
     store_send_html(
         $error->status,
         store_error_page($error->status === 404 ? 'Page not found.' : 'Request could not be completed.')
@@ -74,6 +83,9 @@ try {
         store_send_json(500, ['error' => 'internal_error']);
     }
     if ($isCart) {
+        store_send_json(500, ['ok' => false, 'error' => 'internal_error']);
+    }
+    if ($isOrder) {
         store_send_json(500, ['ok' => false, 'error' => 'internal_error']);
     }
     store_send_html(

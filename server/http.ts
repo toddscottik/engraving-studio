@@ -14,6 +14,12 @@ import {
   recordVariantReview,
   type PrepareReviewOptions,
 } from './publication.ts'
+import {
+  confirmOrder,
+  OrderBindingError,
+  parseOrderConfirmationRequest,
+  readOrderConfirmation,
+} from './orders.ts'
 import { publishVariantRevision, readPublishedRevision } from './revisions.ts'
 import { openShopperSession, readShopperSession, ShopperSessionError } from './sessions.ts'
 import {
@@ -461,6 +467,51 @@ async function handleShopperSubmissionRequest(
   sendJson(response, 200, submission)
 }
 
+async function handleOrderConfirmationRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  shopId: string,
+  orderId: string,
+  dependencies: ServiceDependencies,
+): Promise<void> {
+  const method = request.method ?? 'GET'
+  if (method !== 'POST' && method !== 'GET') {
+    sendJson(response, 405, { error: 'method_not_allowed' }, { allow: 'GET, POST' })
+    return
+  }
+
+  const principal = requireMerchant(request, response, dependencies, shopId)
+  if (!principal) return
+
+  if (method === 'GET') {
+    if (!dependencies.pool) {
+      sendJson(response, 503, { error: 'service_unavailable' })
+      return
+    }
+    const confirmation = await readOrderConfirmation(dependencies.pool, { shopId, orderId })
+    if (!confirmation) {
+      sendJson(response, 404, { error: 'order_not_found' })
+      return
+    }
+    sendJson(response, 200, confirmation)
+    return
+  }
+
+  const body = await readJsonRequest(request)
+  const parsed = parseOrderConfirmationRequest(body, { shopId })
+  if (!dependencies.pool) {
+    sendJson(response, 503, { error: 'service_unavailable' })
+    return
+  }
+  const result = await confirmOrder(dependencies.pool, {
+    shopId,
+    orderId,
+    actor: principal.actor,
+    request: parsed,
+  })
+  sendJson(response, result.status, result.confirmation)
+}
+
 async function handleRequest(
   request: IncomingMessage,
   response: ServerResponse,
@@ -579,6 +630,18 @@ async function handleRequest(
     return
   }
 
+  const orderConfirmationMatch = /^\/shops\/([^/]*)\/orders\/([^/]*)\/confirmation$/.exec(pathname)
+  if (orderConfirmationMatch) {
+    const shopId = decodeIdentifierSegment(orderConfirmationMatch[1])
+    const orderId = decodeIdentifierSegment(orderConfirmationMatch[2])
+    if (!shopId || !orderId) {
+      sendJson(response, 400, { error: 'bad_request' })
+      return
+    }
+    await handleOrderConfirmationRequest(request, response, shopId, orderId, dependencies)
+    return
+  }
+
   const shopperSessionMatch = /^\/shops\/([^/]*)\/variants\/([^/]*)\/shopper-sessions\/([^/]*)$/.exec(
     pathname,
   )
@@ -606,7 +669,8 @@ export function createService(dependencies: ServiceDependencies): Server {
       if (
         error instanceof PublicationRequestError ||
         error instanceof ShopperSessionError ||
-        error instanceof ShopperSubmissionError
+        error instanceof ShopperSubmissionError ||
+        error instanceof OrderBindingError
       ) {
         if (!response.headersSent) sendJson(response, error.statusCode, error.responseBody)
         else response.destroy()

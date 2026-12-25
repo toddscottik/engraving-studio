@@ -19,7 +19,11 @@ const submissionId = '33333333-4444-4555-8666-777777777777'
 
 test('PHP example passes php -l on every source file', { skip }, () => {
   const files = listPhpFiles()
-  assert.ok(files.length >= 6, `expected all PHP example files, got ${files.join(', ')}`)
+  assert.ok(files.length >= 7, `expected all PHP example files, got ${files.join(', ')}`)
+  assert.ok(
+    files.some((file) => /src[\\/]order\.php$/.test(file)),
+    `expected src/order.php in ${files.join(', ')}`,
+  )
   for (const file of files) {
     const result = spawnSync(phpPath, ['-l', file], { encoding: 'utf8', windowsHide: true })
     assert.equal(result.status, 0, `${file}\n${result.stdout}\n${result.stderr}`)

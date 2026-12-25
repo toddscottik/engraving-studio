@@ -110,9 +110,10 @@ function store_service_url(array $config, string $path): string
 }
 
 /**
- * Perform an anonymous server-to-service request with cURL. No browser headers,
- * cookies or authorization headers are forwarded. Returns the raw response for
- * the proxy or a parsed snapshot for cart verification.
+ * Perform a server-to-service request with cURL. No browser headers, cookies
+ * or browser-supplied authorization headers are forwarded. A bearer token is
+ * attached only when the caller explicitly supplies a server-side token (the
+ * order confirmation endpoint); the anonymous proxy always passes null.
  *
  * @return array{status:int, contentType:string, body:string}
  */
@@ -123,7 +124,8 @@ function store_service_request(
     ?string $body,
     ?string $contentType,
     int $maxResponseBytes,
-    int $timeoutSeconds
+    int $timeoutSeconds,
+    ?string $bearerToken = null
 ): array {
     if (!function_exists('curl_init')) {
         throw new StoreUpstreamError('curl_unavailable');
@@ -134,6 +136,9 @@ function store_service_request(
     }
 
     $headers = ['Accept: application/json', 'Expect:'];
+    if ($bearerToken !== null) {
+        $headers[] = 'Authorization: Bearer ' . $bearerToken;
+    }
     if ($contentType !== null) {
         $headers[] = 'Content-Type: ' . $contentType;
     } elseif ($body !== null) {

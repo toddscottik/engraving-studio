@@ -749,6 +749,7 @@ test(
         [
           ['001', false],
           ['002', false],
+          ['003', false],
         ],
       )
       const restartedService = await openRevisionService(reopenedPool)
@@ -1694,6 +1695,7 @@ test(
         [
           ['001', false],
           ['002', false],
+          ['003', false],
         ],
       )
       const restartedService = await openRevisionService(reopenedPool, {
@@ -1762,7 +1764,7 @@ test(
     await withRevisionEnvironment('sub-internal', async ({ pool, baseUrl, errors }) => {
       await publishVariant(baseUrl, variantA())
       const session = await openSession(baseUrl)
-      await pool.query('DROP TABLE shopper_submissions')
+      await pool.query('DROP TABLE shopper_submissions CASCADE')
       const secretToken = 'SYNTH_DB_SECRET_TOKEN'
       const secretHeader = 'super-secret-db-header'
       const secretBodyName = 'SECRET56'

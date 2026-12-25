@@ -182,10 +182,25 @@ export async function startPhpServer(options: {
   variantId?: string
   productName?: string
   sessionSaveDir?: string
+  // Optional explicit session.save_path override (for example a deliberately
+  // unusable non-directory path to exercise persistence failure handling).
+  sessionSavePath?: string
+  // Optional router wrapper fixture (for example a deterministic custom PHP
+  // session handler registered before the production router runs) plus scoped
+  // per-server environment values.
+  routerPath?: string
+  env?: Record<string, string | undefined>
+  // Explicitly accepted string sets MERCHANT_TOKEN for this PHP process only.
+  // When omitted (or null), any inherited MERCHANT_TOKEN is removed so other
+  // tests never see a host token by accident. Blank/control values can be
+  // passed deliberately to verify they count as unconfigured.
+  merchantToken?: string | null
 }): Promise<PhpServer> {
   const publicDir = join(repoRoot, 'examples', 'php-store', 'public')
-  const router = join(publicDir, 'router.php')
-  if (options.sessionSaveDir) mkdirSync(options.sessionSaveDir, { recursive: true })
+  const router = options.routerPath ?? join(publicDir, 'router.php')
+  if (options.sessionSaveDir && !options.sessionSavePath) {
+    mkdirSync(options.sessionSaveDir, { recursive: true })
+  }
   // Reserve a free loopback port, then let PHP bind it.
   const probe = createServer()
   await new Promise<void>((resolve, reject) => {
@@ -199,20 +214,31 @@ export async function startPhpServer(options: {
 
   let stderr = ''
   const phpArgs: string[] = []
-  if (options.sessionSaveDir) {
-    phpArgs.push('-d', `session.save_path=${options.sessionSaveDir}`)
+  const sessionSavePath = options.sessionSavePath ?? options.sessionSaveDir
+  if (sessionSavePath) {
+    phpArgs.push('-d', `session.save_path=${sessionSavePath}`)
   }
   phpArgs.push('-S', `127.0.0.1:${port}`, '-t', publicDir, router)
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    SERVICE_URL: options.serviceUrl,
+    SHOP_ID: options.shopId ?? 'workshop-a',
+    VARIANT_ID: options.variantId ?? 'ring-56t',
+    PRODUCT_NAME: options.productName ?? 'PASS QUEST 56T chainring',
+    EMBED_DIST_DIR: options.embedDistDir,
+  }
+  delete env.MERCHANT_TOKEN
+  delete env.PHP_TEST_SESSION_STATE_DIR
+  if (options.env) {
+    for (const [key, value] of Object.entries(options.env)) {
+      if (value === undefined) delete env[key]
+      else if (key !== 'MERCHANT_TOKEN') env[key] = value
+    }
+  }
+  if (typeof options.merchantToken === 'string') env.MERCHANT_TOKEN = options.merchantToken
   const child = spawn(options.php, phpArgs, {
     cwd: repoRoot,
-    env: {
-      ...process.env,
-      SERVICE_URL: options.serviceUrl,
-      SHOP_ID: options.shopId ?? 'workshop-a',
-      VARIANT_ID: options.variantId ?? 'ring-56t',
-      PRODUCT_NAME: options.productName ?? 'PASS QUEST 56T chainring',
-      EMBED_DIST_DIR: options.embedDistDir,
-    },
+    env,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   })

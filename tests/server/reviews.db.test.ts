@@ -1224,12 +1224,13 @@ test(
         [
           ['001', false],
           ['002', false],
+          ['003', false],
         ],
       )
       const ledger = await pool.query<{ count: number }>(
         'SELECT count(*)::int AS count FROM schema_migrations',
       )
-      assert.equal(ledger.rows[0].count, 2)
+      assert.equal(ledger.rows[0].count, 3)
       assert.deepEqual(errors, [])
     })
   },

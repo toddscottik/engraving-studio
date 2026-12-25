@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function store_session_start(): void
 {
-    if (session_status() === PHP_SESSION_ACTIVE) {
+    if (session_status() === PHP_SESSION_ACTIVE || headers_sent()) {
         return;
     }
     $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
@@ -14,7 +14,79 @@ function store_session_start(): void
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
-    session_start();
+    @session_start();
+}
+
+/**
+ * Explicitly write and close the active PHP session, checking both the write
+ * result and resulting session state. Returns false if the session is not
+ * active or storage did not confirm the close.
+ */
+function store_session_persist_and_close(): bool
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return false;
+    }
+    if (!@session_write_close()) {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            @session_abort();
+        }
+        return false;
+    }
+    if (session_status() !== PHP_SESSION_NONE) {
+        @session_abort();
+        return false;
+    }
+    return true;
+}
+
+/**
+ * Reopen the exact same PHP session ID after it was closed for an upstream
+ * call. Returns false without emitting warnings when the session cannot be
+ * reopened or the ID changes.
+ */
+function store_session_reopen(string $sessionId): bool
+{
+    if ($sessionId === '') {
+        return false;
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return session_id() === $sessionId;
+    }
+    if (session_id() !== $sessionId && !@session_id($sessionId)) {
+        return false;
+    }
+    if (!@session_start()) {
+        return false;
+    }
+    if (session_status() !== PHP_SESSION_ACTIVE || session_id() !== $sessionId) {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            @session_abort();
+        }
+        return false;
+    }
+    return true;
+}
+
+/**
+ * Release an active session read-only without writing it back to the session
+ * handler. Used after durable verification reads so verification can never
+ * overwrite or mask stored data and no session lock remains during upstream
+ * I/O or response emission.
+ */
+function store_session_discard_and_close(): bool
+{
+    $status = session_status();
+    if ($status === PHP_SESSION_NONE) {
+        return true;
+    }
+    if ($status !== PHP_SESSION_ACTIVE) {
+        return false;
+    }
+    if (!@session_abort()) {
+        return false;
+    }
+    return session_status() === PHP_SESSION_NONE;
 }
 
 // Cart state is namespaced by the configured shop and variant so two example
